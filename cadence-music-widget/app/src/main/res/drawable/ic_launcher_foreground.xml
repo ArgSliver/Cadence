@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Vinyl disc -->
+    <path
+        android:fillColor="#0B0D12"
+        android:pathData="M54,24A30,30 0 1,0 54,84A30,30 0 1,0 54,24Z" />
+    <!-- Subtle vinyl groove rings -->
+    <path
+        android:strokeColor="#2A3242"
+        android:strokeWidth="1.2"
+        android:pathData="M54,30A24,24 0 1,0 54,78A24,24 0 1,0 54,30Z" />
+    <path
+        android:strokeColor="#252D3B"
+        android:strokeWidth="1"
+        android:pathData="M54,36A18,18 0 1,0 54,72A18,18 0 1,0 54,36Z" />
+    <!-- Center warm coral label -->
+    <path
+        android:fillColor="#FF6B4A"
+        android:pathData="M54,43A11,11 0 1,0 54,65A11,11 0 1,0 54,43Z" />
+    <!-- Spindle hole -->
+    <path
+        android:fillColor="#141821"
+        android:pathData="M54,51A3,3 0 1,0 54,57A3,3 0 1,0 54,51Z" />
+    <!-- Tonearm pivot & arm -->
+    <path
+        android:fillColor="#D9E2EC"
+        android:pathData="M78,28A4,4 0 1,0 78,36A4,4 0 1,0 78,28Z" />
+    <path
+        android:strokeColor="#E2E8F0"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M78,32L76,56L68,66" />
+</vector>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="140dp"
+    android:height="140dp"
+    android:viewportWidth="140"
+    android:viewportHeight="140">
+
+    <!-- Outer matte vinyl disc -->
+    <path
+        android:fillColor="#FF111318"
+        android:pathData="M70,4A66,66 0 1,0 70,136A66,66 0 1,0 70,4Z" />
+
+    <!-- Subtle rim bevel -->
+    <path
+        android:strokeColor="#33FFFFFF"
+        android:strokeWidth="1.2"
+        android:pathData="M70,5A65,65 0 1,0 70,135A65,65 0 1,0 70,5Z" />
+
+    <!-- Diagonal specular light reflection wedges so spinning motion is crystal clear -->
+    <path
+        android:fillColor="#1CFFFFFF"
+        android:pathData="M70,70 L108,16 A66,66 0 0,1 128,42 Z" />
+    <path
+        android:fillColor="#16FFFFFF"
+        android:pathData="M70,70 L32,124 A66,66 0 0,1 12,98 Z" />
+
+    <!-- Micro-grooves -->
+    <path
+        android:strokeColor="#28FFFFFF"
+        android:strokeWidth="0.8"
+        android:pathData="M70,12A58,58 0 1,0 70,128A58,58 0 1,0 70,12Z" />
+    <path
+        android:strokeColor="#1DFFFFFF"
+        android:strokeWidth="0.7"
+        android:pathData="M70,19A51,51 0 1,0 70,121A51,51 0 1,0 70,19Z" />
+    <path
+        android:strokeColor="#24FFFFFF"
+        android:strokeWidth="0.8"
+        android:pathData="M70,26A44,44 0 1,0 70,114A44,44 0 1,0 70,26Z" />
+    <path
+        android:strokeColor="#1BFFFFFF"
+        android:strokeWidth="0.7"
+        android:pathData="M70,33A37,37 0 1,0 70,107A37,37 0 1,0 70,33Z" />
+    <path
+        android:strokeColor="#26FFFFFF"
+        android:strokeWidth="0.8"
+        android:pathData="M70,40A30,30 0 1,0 70,100A30,30 0 1,0 70,40Z" />
+
+    <!-- Track-break glossy marker & inner run-out groove -->
+    <path
+        android:strokeColor="#3AFFFFFF"
+        android:strokeWidth="1.0"
+        android:pathData="M70,45A25,25 0 1,0 70,95A25,25 0 1,0 70,45Z" />
+
+    <!-- Subtle gold index dot on outer rim so spin speed reads cleanly -->
+    <path
+        android:fillColor="#88F5C26B"
+        android:pathData="M70,9.5A2.5,2.5 0 1,0 70,14.5A2.5,2.5 0 1,0 70,9.5Z" />
+</vector>

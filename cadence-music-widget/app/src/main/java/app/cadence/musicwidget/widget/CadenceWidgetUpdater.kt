@@ -1,0 +1,471 @@
+package app.cadence.musicwidget.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.os.Build
+import android.os.SystemClock
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
+import androidx.core.graphics.ColorUtils
+import app.cadence.musicwidget.MainActivity
+import app.cadence.musicwidget.R
+import app.cadence.musicwidget.data.SettingsRepository
+import app.cadence.musicwidget.media.MediaStateRepository
+import app.cadence.musicwidget.media.SourceResolver
+import app.cadence.musicwidget.model.ExtraButtonAction
+import app.cadence.musicwidget.model.SourceButtonAction
+import app.cadence.musicwidget.model.WidgetConfig
+import app.cadence.musicwidget.model.WidgetStyle
+import app.cadence.musicwidget.theme.ResolvedWidgetColors
+import app.cadence.musicwidget.theme.ThemeEngine
+
+object CadenceWidgetUpdater {
+
+    fun getWidgetIds(context: Context): IntArray {
+        val manager = AppWidgetManager.getInstance(context)
+        return manager.getAppWidgetIds(ComponentName(context, CadenceWidgetProvider::class.java))
+    }
+
+    fun hasActiveWidgets(context: Context): Boolean = getWidgetIds(context).isNotEmpty()
+
+    fun updateAllWidgets(context: Context) {
+        val ids = getWidgetIds(context)
+        if (ids.isEmpty()) return
+        val manager = AppWidgetManager.getInstance(context)
+        for (widgetId in ids) {
+            updateWidget(context, manager, widgetId)
+        }
+    }
+
+    fun updateWidget(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
+        val settingsRepo = SettingsRepository.getInstance(context)
+        val mediaRepo = MediaStateRepository.getInstance(context)
+        val config = settingsRepo.getConfigForWidget(appWidgetId)
+        val target = mediaRepo.resolveForConfig(config)
+        val track = target.track
+        val albumArt = mediaRepo.getAlbumArt(target.effectivePackageName)
+        val colors = ThemeEngine.resolveColors(context, config, albumArt)
+
+        val layoutRes = when (config.style) {
+            WidgetStyle.VINYL_SIDE -> R.layout.widget_vinyl_side
+            WidgetStyle.VINYL_CENTER -> R.layout.widget_vinyl_center
+            WidgetStyle.IPOD_CLASSIC -> R.layout.widget_ipod_classic
+            WidgetStyle.CASSETTE_RETRO -> R.layout.widget_cassette_retro
+            WidgetStyle.MODERN_ARTWORK -> R.layout.widget_modern_artwork
+            WidgetStyle.ALBUM_POSTER -> R.layout.widget_album_poster
+        }
+
+        val rv = RemoteViews(context.packageName, layoutRes)
+
+        // Approximate widget dimensions in px for crisp background rendering
+        val options = manager.getAppWidgetOptions(appWidgetId)
+        val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280).coerceAtLeast(180)
+        val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140).coerceAtLeast(100)
+        val density = context.resources.displayMetrics.density
+        val bgWidthPx = (minWidthDp * density).toInt()
+        val bgHeightPx = (minHeightDp * density).toInt()
+
+        // 1. Background / Chassis / Full-Bleed Poster Backdrop
+        if (config.style == WidgetStyle.ALBUM_POSTER) {
+            val posterBmp = WidgetBitmapFactory.createPosterBackdropBitmap(
+                context = context,
+                source = albumArt,
+                widthPx = bgWidthPx,
+                heightPx = bgHeightPx,
+                config = config,
+                colors = colors
+            )
+            rv.setImageViewBitmap(R.id.widget_bg, posterBmp)
+        } else {
+            val bgBmp = WidgetBitmapFactory.createBackgroundBitmap(
+                context = context,
+                widthPx = bgWidthPx,
+                heightPx = bgHeightPx,
+                config = config,
+                colors = colors
+            )
+            rv.setImageViewBitmap(R.id.widget_bg, bgBmp)
+        }
+
+        // 2. Style-Specific Visuals (Vinyl spin, Tonearm, iPod LCD/Click Wheel, Cassette Reels)
+        val isPlaying = track?.isPlaying == true
+        when (config.style) {
+            WidgetStyle.VINYL_SIDE -> {
+                val sleeveBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
+                    context = context,
+                    source = albumArt,
+                    sizePx = 220,
+                    cornerRadiusDp = config.artCornerRadiusDp,
+                    accentColor = colors.accent,
+                    surfaceColor = colors.surface
+                )
+                rv.setImageViewBitmap(R.id.art_primary, sleeveBmp)
+
+                val labelBmp = WidgetBitmapFactory.createVinylCenterLabelBitmap(
+                    source = albumArt,
+                    sizePx = 110,
+                    accentColor = colors.accent,
+                    surfaceColor = colors.surface
+                )
+                rv.setImageViewBitmap(R.id.vinyl_label, labelBmp)
+
+                val shouldSpin = isPlaying && config.enableWidgetSpin
+                rv.setViewVisibility(R.id.vinyl_spinner, if (shouldSpin) View.VISIBLE else View.GONE)
+                rv.setViewVisibility(R.id.vinyl_static, if (shouldSpin) View.GONE else View.VISIBLE)
+
+                if (config.showTonearm) {
+                    rv.setViewVisibility(R.id.vinyl_tonearm, View.VISIBLE)
+                    rv.setImageViewBitmap(
+                        R.id.vinyl_tonearm,
+                        WidgetBitmapFactory.createTonearmBitmap(isPlaying, colors.accent)
+                    )
+                } else {
+                    rv.setViewVisibility(R.id.vinyl_tonearm, View.GONE)
+                }
+            }
+
+            WidgetStyle.VINYL_CENTER -> {
+                val labelBmp = WidgetBitmapFactory.createVinylCenterLabelBitmap(
+                    source = albumArt,
+                    sizePx = 150,
+                    accentColor = colors.accent,
+                    surfaceColor = colors.surface
+                )
+                rv.setImageViewBitmap(R.id.art_primary, labelBmp)
+
+                val shouldSpin = isPlaying && config.enableWidgetSpin
+                rv.setViewVisibility(R.id.vinyl_spinner, if (shouldSpin) View.VISIBLE else View.GONE)
+                rv.setViewVisibility(R.id.vinyl_static, if (shouldSpin) View.GONE else View.VISIBLE)
+
+                if (config.showTonearm) {
+                    rv.setViewVisibility(R.id.vinyl_tonearm, View.VISIBLE)
+                    rv.setImageViewBitmap(
+                        R.id.vinyl_tonearm,
+                        WidgetBitmapFactory.createTonearmBitmap(isPlaying, colors.accent)
+                    )
+                } else {
+                    rv.setViewVisibility(R.id.vinyl_tonearm, View.GONE)
+                }
+            }
+
+            WidgetStyle.IPOD_CLASSIC -> {
+                rv.setImageViewBitmap(R.id.ipod_screen_bg, WidgetBitmapFactory.createIpodScreenBitmap(context, colors))
+                rv.setImageViewBitmap(R.id.ipod_wheel_bg, WidgetBitmapFactory.createIpodWheelBitmap(colors))
+                val artBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
+                    context = context,
+                    source = albumArt,
+                    sizePx = 140,
+                    cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
+                    accentColor = colors.accent,
+                    surfaceColor = colors.surface
+                )
+                rv.setImageViewBitmap(R.id.art_primary, artBmp)
+                val statusText = when {
+                    isPlaying -> "▶ NOW PLAYING"
+                    target.isPinnedTargetOffline -> "■ ${target.effectiveAppLabel?.uppercase() ?: "PAUSED"}"
+                    track != null -> "❚❚ PAUSED"
+                    else -> "CADENCE CLASSIC"
+                }
+                rv.setTextViewText(R.id.ipod_status_label, statusText)
+                rv.setTextColor(R.id.ipod_status_label, colors.accent)
+                rv.setTextColor(R.id.ipod_btn_menu, colors.wheelIconTint)
+                rv.setOnClickPendingIntent(
+                    R.id.ipod_btn_menu,
+                    actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_OPEN_APP, 101)
+                )
+            }
+
+            WidgetStyle.CASSETTE_RETRO -> {
+                val artBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
+                    context = context,
+                    source = albumArt,
+                    sizePx = 120,
+                    cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
+                    accentColor = colors.accent,
+                    surfaceColor = colors.surface
+                )
+                rv.setImageViewBitmap(R.id.art_primary, artBmp)
+
+                val shouldSpin = isPlaying && config.enableWidgetSpin
+                rv.setViewVisibility(R.id.reel_left_spin, if (shouldSpin) View.VISIBLE else View.GONE)
+                rv.setViewVisibility(R.id.reel_left_static, if (shouldSpin) View.GONE else View.VISIBLE)
+                rv.setViewVisibility(R.id.reel_right_spin, if (shouldSpin) View.VISIBLE else View.GONE)
+                rv.setViewVisibility(R.id.reel_right_static, if (shouldSpin) View.GONE else View.VISIBLE)
+            }
+
+            WidgetStyle.MODERN_ARTWORK -> {
+                val artBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
+                    context = context,
+                    source = albumArt,
+                    sizePx = 256,
+                    cornerRadiusDp = config.artCornerRadiusDp,
+                    accentColor = colors.accent,
+                    surfaceColor = colors.surface
+                )
+                rv.setImageViewBitmap(R.id.art_primary, artBmp)
+            }
+
+            WidgetStyle.ALBUM_POSTER -> {
+                // Full-bleed art already rendered into widget_bg
+            }
+        }
+
+        // 3. Metadata Text & Typography Sizing
+        val titleText = track?.title?.takeIf { it.isNotBlank() } ?: when {
+            !MediaStateRepository.isNotificationListenerEnabled(context) -> "Enable Media Access"
+            target.isPinnedTargetOffline && !target.effectiveAppLabel.isNullOrBlank() ->
+                "${target.effectiveAppLabel} Idle"
+            else -> "Nothing Playing"
+        }
+        val artistText = track?.artist?.takeIf { it.isNotBlank() } ?: when {
+            !MediaStateRepository.isNotificationListenerEnabled(context) -> "Tap to grant permission in Cadence"
+            target.isPinnedTargetOffline && !target.effectiveAppLabel.isNullOrBlank() ->
+                "Tap Play or cover to open ${target.effectiveAppLabel}"
+            else -> "Play music in any app"
+        }
+        val albumText = track?.album.orEmpty()
+
+        val titleColor = if (config.style == WidgetStyle.ALBUM_POSTER || config.style == WidgetStyle.IPOD_CLASSIC) {
+            0xFFFFFFFF.toInt()
+        } else {
+            colors.textPrimary
+        }
+        val secondaryColor = if (config.style == WidgetStyle.ALBUM_POSTER || config.style == WidgetStyle.IPOD_CLASSIC) {
+            0xFFD8E2F2.toInt()
+        } else {
+            colors.textSecondary
+        }
+
+        rv.setTextViewText(R.id.text_title, titleText)
+        rv.setTextColor(R.id.text_title, titleColor)
+        rv.setTextViewTextSize(R.id.text_title, TypedValue.COMPLEX_UNIT_SP, (14.5f * config.textScale).coerceIn(11f, 20f))
+
+        if (config.showArtist) {
+            rv.setViewVisibility(R.id.text_artist, View.VISIBLE)
+            rv.setTextViewText(R.id.text_artist, artistText)
+            rv.setTextColor(R.id.text_artist, secondaryColor)
+            rv.setTextViewTextSize(R.id.text_artist, TypedValue.COMPLEX_UNIT_SP, (11.5f * config.textScale).coerceIn(9f, 16f))
+        } else {
+            rv.setViewVisibility(R.id.text_artist, View.GONE)
+        }
+
+        if (config.showAlbum && albumText.isNotBlank()) {
+            rv.setViewVisibility(R.id.text_album, View.VISIBLE)
+            rv.setTextViewText(R.id.text_album, albumText)
+            rv.setTextColor(R.id.text_album, ColorUtils.setAlphaComponent(secondaryColor, 185))
+        } else {
+            rv.setViewVisibility(R.id.text_album, View.GONE)
+        }
+
+        // 4. Progress Bar + Timestamps
+        if (config.showProgressBar) {
+            rv.setViewVisibility(R.id.progress_container, View.VISIBLE)
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val posMs = track?.currentPositionMs(nowElapsed) ?: 0L
+            val durMs = track?.durationMs ?: 0L
+            val progressUnits = if (durMs > 0L) ((posMs * 1000L) / durMs).toInt().coerceIn(0, 1000) else 0
+            rv.setProgressBar(R.id.progress_bar, 1000, progressUnits, false)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                rv.setColorStateList(R.id.progress_bar, "setProgressTintList", ColorStateList.valueOf(colors.accent))
+                rv.setColorStateList(
+                    R.id.progress_bar,
+                    "setProgressBackgroundTintList",
+                    ColorStateList.valueOf(colors.progressTrack)
+                )
+            }
+
+            if (config.showTimestamps) {
+                rv.setViewVisibility(R.id.timestamps_row, View.VISIBLE)
+                rv.setTextViewText(R.id.text_elapsed, SourceResolver.formatDuration(posMs))
+                rv.setTextViewText(R.id.text_duration, SourceResolver.formatDuration(durMs))
+                rv.setTextColor(R.id.text_elapsed, secondaryColor)
+                rv.setTextColor(R.id.text_duration, secondaryColor)
+            } else {
+                rv.setViewVisibility(R.id.timestamps_row, View.GONE)
+            }
+        } else {
+            rv.setViewVisibility(R.id.progress_container, View.GONE)
+        }
+
+        // 5. Transport Buttons + Tint + Click PendingIntents
+        val iconTint = when (config.style) {
+            WidgetStyle.IPOD_CLASSIC -> colors.wheelIconTint
+            WidgetStyle.ALBUM_POSTER -> 0xFFFFFFFF.toInt()
+            else -> colors.textPrimary
+        }
+
+        rv.setImageViewResource(R.id.btn_play_pause, if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+        rv.setInt(R.id.btn_play_pause, "setColorFilter", if (config.style == WidgetStyle.IPOD_CLASSIC) iconTint else colors.accent)
+        rv.setInt(R.id.btn_prev, "setColorFilter", iconTint)
+        rv.setInt(R.id.btn_next, "setColorFilter", iconTint)
+
+        val skipVis = if (config.showSkipButtons || config.style == WidgetStyle.IPOD_CLASSIC) View.VISIBLE else View.GONE
+        rv.setViewVisibility(R.id.btn_prev, skipVis)
+        rv.setViewVisibility(R.id.btn_next, skipVis)
+
+        rv.setOnClickPendingIntent(
+            R.id.btn_play_pause,
+            actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_PLAY_PAUSE, 10)
+        )
+        rv.setOnClickPendingIntent(
+            R.id.btn_prev,
+            actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_PREV, 11)
+        )
+        rv.setOnClickPendingIntent(
+            R.id.btn_next,
+            actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_NEXT, 12)
+        )
+
+        // Extra customizable button (or iPod center select button)
+        configureExtraButton(context, rv, appWidgetId, config, iconTint)
+
+        // Artwork tap action
+        rv.setOnClickPendingIntent(
+            R.id.art_primary,
+            actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_ART_TAP, 20)
+        )
+
+        // 6. Top-Right Source App Switcher Button (Auto vs Specific App Logo!)
+        if (config.showSourceButton) {
+            rv.setViewVisibility(R.id.btn_source, View.VISIBLE)
+            val badgeBmp = WidgetBitmapFactory.createSourceBadgeBitmap(
+                context = context,
+                packageName = target.effectivePackageName,
+                isAutoMode = target.isAutoMode,
+                colors = colors
+            )
+            rv.setImageViewBitmap(R.id.btn_source, badgeBmp)
+
+            val sourceAction = when (config.sourceButtonAction) {
+                SourceButtonAction.CYCLE_APPS -> CadenceWidgetProvider.ACTION_CYCLE_SOURCE
+                SourceButtonAction.OPEN_PICKER -> CadenceWidgetProvider.ACTION_OPEN_PICKER
+            }
+            rv.setOnClickPendingIntent(
+                R.id.btn_source,
+                actionPendingIntent(context, appWidgetId, sourceAction, 30)
+            )
+        } else {
+            rv.setViewVisibility(R.id.btn_source, View.GONE)
+        }
+
+        // Fallback tap on title opens Cadence full-screen deck (or permission setup if needed)
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openAppPi = PendingIntent.getActivity(
+            context,
+            appWidgetId * 100 + 40,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        rv.setOnClickPendingIntent(R.id.text_title, openAppPi)
+
+        manager.updateAppWidget(appWidgetId, rv)
+        mediaRepo.recordFullRender()
+    }
+
+    /**
+     * Ultra-battery-friendly partial IPC update: ONLY updates the progress bar and elapsed timestamp
+     * without rebuilding or re-sending any album art or background bitmaps!
+     */
+    fun updateProgressOnly(context: Context) {
+        val ids = getWidgetIds(context)
+        if (ids.isEmpty()) return
+
+        val manager = AppWidgetManager.getInstance(context)
+        val settingsRepo = SettingsRepository.getInstance(context)
+        val mediaRepo = MediaStateRepository.getInstance(context)
+        val nowElapsed = SystemClock.elapsedRealtime()
+
+        for (widgetId in ids) {
+            val config = settingsRepo.getConfigForWidget(widgetId)
+            if (!config.showProgressBar) continue
+            val track = mediaRepo.resolveForConfig(config).track ?: continue
+            if (!track.isPlaying || track.durationMs <= 0L) continue
+
+            val layoutRes = when (config.style) {
+                WidgetStyle.VINYL_SIDE -> R.layout.widget_vinyl_side
+                WidgetStyle.VINYL_CENTER -> R.layout.widget_vinyl_center
+                WidgetStyle.IPOD_CLASSIC -> R.layout.widget_ipod_classic
+                WidgetStyle.CASSETTE_RETRO -> R.layout.widget_cassette_retro
+                WidgetStyle.MODERN_ARTWORK -> R.layout.widget_modern_artwork
+                WidgetStyle.ALBUM_POSTER -> R.layout.widget_album_poster
+            }
+
+            val posMs = track.currentPositionMs(nowElapsed)
+            val progressUnits = ((posMs * 1000L) / track.durationMs).toInt().coerceIn(0, 1000)
+
+            val partialRv = RemoteViews(context.packageName, layoutRes)
+            partialRv.setProgressBar(R.id.progress_bar, 1000, progressUnits, false)
+            if (config.showTimestamps) {
+                partialRv.setTextViewText(R.id.text_elapsed, SourceResolver.formatDuration(posMs))
+            }
+            manager.partiallyUpdateAppWidget(widgetId, partialRv)
+        }
+        mediaRepo.recordPartialTick()
+    }
+
+    private fun configureExtraButton(
+        context: Context,
+        rv: RemoteViews,
+        appWidgetId: Int,
+        config: WidgetConfig,
+        iconTint: Int
+    ) {
+        if (config.style == WidgetStyle.IPOD_CLASSIC) {
+            // Center tactile wheel button always stays active (Play/Pause or chosen Extra Action)
+            val action = when (config.extraButtonAction) {
+                ExtraButtonAction.NONE -> CadenceWidgetProvider.ACTION_PLAY_PAUSE
+                ExtraButtonAction.SEEK_BACK_10 -> CadenceWidgetProvider.ACTION_SEEK_BACK
+                ExtraButtonAction.SEEK_FORWARD_10 -> CadenceWidgetProvider.ACTION_SEEK_FORWARD
+                ExtraButtonAction.OPEN_SOURCE_APP -> CadenceWidgetProvider.ACTION_ART_TAP
+                ExtraButtonAction.CYCLE_STYLE -> CadenceWidgetProvider.ACTION_CYCLE_STYLE
+                ExtraButtonAction.OPEN_CADENCE -> CadenceWidgetProvider.ACTION_OPEN_APP
+            }
+            rv.setOnClickPendingIntent(R.id.btn_extra, actionPendingIntent(context, appWidgetId, action, 15))
+            return
+        }
+
+        if (config.extraButtonAction == ExtraButtonAction.NONE) {
+            rv.setViewVisibility(R.id.btn_extra, View.GONE)
+            return
+        }
+
+        rv.setViewVisibility(R.id.btn_extra, View.VISIBLE)
+        val (iconRes, action) = when (config.extraButtonAction) {
+            ExtraButtonAction.SEEK_BACK_10 -> R.drawable.ic_replay_10 to CadenceWidgetProvider.ACTION_SEEK_BACK
+            ExtraButtonAction.SEEK_FORWARD_10 -> R.drawable.ic_forward_10 to CadenceWidgetProvider.ACTION_SEEK_FORWARD
+            ExtraButtonAction.OPEN_SOURCE_APP -> R.drawable.ic_open_app to CadenceWidgetProvider.ACTION_ART_TAP
+            ExtraButtonAction.CYCLE_STYLE -> R.drawable.ic_style_cycle to CadenceWidgetProvider.ACTION_CYCLE_STYLE
+            ExtraButtonAction.OPEN_CADENCE -> R.drawable.ic_open_app to CadenceWidgetProvider.ACTION_OPEN_APP
+            ExtraButtonAction.NONE -> R.drawable.ic_open_app to CadenceWidgetProvider.ACTION_OPEN_APP
+        }
+        rv.setImageViewResource(R.id.btn_extra, iconRes)
+        rv.setInt(R.id.btn_extra, "setColorFilter", iconTint)
+        rv.setOnClickPendingIntent(R.id.btn_extra, actionPendingIntent(context, appWidgetId, action, 15))
+    }
+
+    private fun actionPendingIntent(
+        context: Context,
+        appWidgetId: Int,
+        action: String,
+        codeOffset: Int
+    ): PendingIntent {
+        val intent = Intent(context, CadenceWidgetProvider::class.java).apply {
+            this.action = action
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            appWidgetId * 100 + codeOffset,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+}

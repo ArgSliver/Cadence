@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cadence</string>
+    <string name="service_label">Cadence Media Bridge</string>
+    <string name="widget_name_default">Cadence Music Player</string>
+    <string name="widget_description">Customizable universal offline music widget with iPod, vinyl turntable, cassette, and minimal artwork styles.</string>
+</resources>

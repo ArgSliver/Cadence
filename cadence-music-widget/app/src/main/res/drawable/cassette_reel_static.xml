@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp"
+    android:height="44dp"
+    android:viewportWidth="44"
+    android:viewportHeight="44">
+    <path
+        android:fillColor="#FF1A1E26"
+        android:pathData="M22,2A20,20 0 1,0 22,42A20,20 0 1,0 22,2Z" />
+    <path
+        android:strokeColor="#66FFFFFF"
+        android:strokeWidth="1.5"
+        android:pathData="M22,6A16,16 0 1,0 22,38A16,16 0 1,0 22,6Z" />
+    <!-- Three reel teeth -->
+    <path
+        android:fillColor="#FFDDE4EE"
+        android:pathData="M20.5,8h3v8h-3z" />
+    <path
+        android:fillColor="#FFDDE4EE"
+        android:pathData="M10.5,27.5l7,-4l1.5,2.6l-7,4z" />
+    <path
+        android:fillColor="#FFDDE4EE"
+        android:pathData="M33.5,27.5l-7,-4l-1.5,2.6l7,4z" />
+    <!-- Center hub -->
+    <path
+        android:fillColor="#FF0D1015"
+        android:pathData="M22,16A6,6 0 1,0 22,28A6,6 0 1,0 22,16Z" />
+</vector>
