@@ -139,5 +139,8 @@ class SourceResolverTest {
         val encoded = json.encodeToString(original)
         val decoded = json.decodeFromString<WidgetConfig>(encoded)
         assertEquals(original, decoded)
+
+        val sideWheel = original.copy(style = WidgetStyle.IPOD_COMPACT)
+        assertEquals(sideWheel, json.decodeFromString<WidgetConfig>(json.encodeToString(sideWheel)))
     }
 }

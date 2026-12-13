@@ -147,7 +147,10 @@ fun CadencePlayerDeck(
         modifier = modifier
             .clip(cornerShape)
             .background(
-                if (config.style == WidgetStyle.IPOD_CLASSIC || config.style == WidgetStyle.CASSETTE_RETRO) {
+                if (config.style == WidgetStyle.IPOD_CLASSIC ||
+                    config.style == WidgetStyle.IPOD_COMPACT ||
+                    config.style == WidgetStyle.CASSETTE_RETRO
+                ) {
                     Brush.verticalGradient(
                         listOf(
                             shellColor.copy(alpha = config.backgroundOpacity),
@@ -173,6 +176,9 @@ fun CadencePlayerDeck(
                 config, colors, playback, callbacks, spinDegrees, tonearmAngle, isFullScreen
             )
             WidgetStyle.IPOD_CLASSIC -> IpodClassicDeck(
+                config, colors, playback, callbacks, isFullScreen
+            )
+            WidgetStyle.IPOD_COMPACT -> IpodCompactDeck(
                 config, colors, playback, callbacks, isFullScreen
             )
             WidgetStyle.CASSETTE_RETRO -> CassetteRetroDeck(
@@ -630,6 +636,194 @@ private fun IpodClassicDeck(
         }
 
         if (isFullScreen) Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun IpodCompactDeck(
+    config: WidgetConfig,
+    colors: ResolvedWidgetColors,
+    playback: DeckPlaybackUiState,
+    callbacks: DeckCallbacks,
+    isFullScreen: Boolean
+) {
+    val wheelColor = Color(colors.wheelColor)
+    val wheelTint = Color(colors.wheelIconTint)
+    val fontFamily = config.fontStyle.toFontFamily()
+    val wheelSize = if (isFullScreen) 176.dp else 118.dp
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isFullScreen) Modifier.fillMaxSize() else Modifier)
+            .padding(if (isFullScreen) 18.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (isFullScreen) 16.dp else 10.dp)
+    ) {
+        // Left: Recessed Classic LCD Screen
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF101828), Color(0xFF090D16))
+                    )
+                )
+                .border(2.dp, Color.Black.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                .padding(if (isFullScreen) 14.dp else 10.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (isFullScreen) 12.dp else 6.dp)
+            ) {
+                Text(
+                    text = if (playback.isPlaying) "▶ NOW PLAYING" else "❚❚ PAUSED",
+                    color = Color(colors.accent),
+                    fontSize = if (isFullScreen) 11.sp else 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = fontFamily,
+                    letterSpacing = 0.9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ArtworkBox(
+                        albumArt = playback.albumArt,
+                        cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
+                        colors = colors,
+                        onClick = callbacks.onArtClick,
+                        modifier = Modifier.size(if (isFullScreen) 76.dp else 48.dp)
+                    )
+                    Spacer(Modifier.width(if (isFullScreen) 12.dp else 8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = playback.title,
+                            color = Color.White,
+                            fontSize = ((if (isFullScreen) 17f else 13f) * config.textScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = fontFamily,
+                            maxLines = if (isFullScreen) 2 else 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (config.showArtist) {
+                            Text(
+                                text = playback.artist,
+                                color = Color(0xFFC2CEE0),
+                                fontSize = ((if (isFullScreen) 13.5f else 11f) * config.textScale).sp,
+                                fontFamily = fontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (config.showAlbum && playback.album.isNotBlank()) {
+                            Text(
+                                text = playback.album,
+                                color = Color(0xFF8B99B0),
+                                fontSize = ((if (isFullScreen) 12f else 9.5f) * config.textScale).sp,
+                                fontFamily = fontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                if (config.showProgressBar) {
+                    DeckProgressBar(
+                        config = config,
+                        colors = colors.copy(textSecondary = 0xFFB8C4D8.toInt()),
+                        playback = playback,
+                        onSeekTo = callbacks.onSeekTo,
+                        interactive = isFullScreen
+                    )
+                }
+            }
+        }
+
+        // Right: Thumb-Friendly Click Wheel (with top padding so top-right source button sits cleanly above)
+        Box(
+            modifier = Modifier
+                .padding(top = if (config.showSourceButton) (if (isFullScreen) 36.dp else 14.dp) else 0.dp)
+                .size(wheelSize)
+                .clip(CircleShape)
+                .background(wheelColor)
+                .border(2.dp, Color.Black.copy(alpha = 0.22f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "MENU",
+                color = wheelTint,
+                fontSize = if (isFullScreen) 11.sp else 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isFullScreen) 14.dp else 8.dp)
+                    .clickable(onClick = callbacks.onArtClick)
+            )
+
+            IconButton(
+                onClick = callbacks.onPrevious,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = if (isFullScreen) 6.dp else 2.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.SkipPrevious,
+                    contentDescription = "Previous",
+                    tint = wheelTint,
+                    modifier = Modifier.size(if (isFullScreen) 26.dp else 18.dp)
+                )
+            }
+
+            IconButton(
+                onClick = callbacks.onNext,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = if (isFullScreen) 6.dp else 2.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.SkipNext,
+                    contentDescription = "Next",
+                    tint = wheelTint,
+                    modifier = Modifier.size(if (isFullScreen) 26.dp else 18.dp)
+                )
+            }
+
+            IconButton(
+                onClick = callbacks.onPlayPause,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (isFullScreen) 4.dp else 0.dp)
+            ) {
+                Icon(
+                    if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "Play or Pause",
+                    tint = wheelTint,
+                    modifier = Modifier.size(if (isFullScreen) 26.dp else 18.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(wheelSize * 0.35f)
+                    .clip(CircleShape)
+                    .background(Color(colors.shellSecondary))
+                    .border(1.5.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
+                    .clickable(onClick = {
+                        if (config.extraButtonAction == ExtraButtonAction.NONE) {
+                            callbacks.onPlayPause()
+                        } else {
+                            callbacks.onExtraAction()
+                        }
+                    })
+            )
+        }
     }
 }
 

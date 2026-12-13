@@ -41,7 +41,7 @@ object WidgetBitmapFactory {
         val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
 
         val baseColor = when (config.style) {
-            WidgetStyle.IPOD_CLASSIC, WidgetStyle.CASSETTE_RETRO -> colors.shellColor
+            WidgetStyle.IPOD_CLASSIC, WidgetStyle.IPOD_COMPACT, WidgetStyle.CASSETTE_RETRO -> colors.shellColor
             else -> colors.surface
         }
 

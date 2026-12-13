@@ -10,6 +10,7 @@ enum class WidgetStyle(
     VINYL_SIDE("Vinyl Side Deck", "Album sleeve paired with a spinning grooved record"),
     VINYL_CENTER("Vinyl Center", "Full centered turntable disc with album cover label"),
     IPOD_CLASSIC("iPod Classic", "Anodized retro shell, LCD display & tactile click wheel"),
+    IPOD_COMPACT("iPod Side Wheel", "Compact horizontal iPod with LCD on left & thumb wheel on right"),
     CASSETTE_RETRO("Cassette Deck", "Classic tape shell with dual reels & mechanical keys"),
     MODERN_ARTWORK("Minimal Card", "Clean album artwork card with progress & controls"),
     ALBUM_POSTER("Full-Bleed Poster", "Edge-to-edge album cover with floating transport controls")

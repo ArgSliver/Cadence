@@ -57,6 +57,7 @@ object CadenceWidgetUpdater {
             WidgetStyle.VINYL_SIDE -> R.layout.widget_vinyl_side
             WidgetStyle.VINYL_CENTER -> R.layout.widget_vinyl_center
             WidgetStyle.IPOD_CLASSIC -> R.layout.widget_ipod_classic
+            WidgetStyle.IPOD_COMPACT -> R.layout.widget_ipod_compact
             WidgetStyle.CASSETTE_RETRO -> R.layout.widget_cassette_retro
             WidgetStyle.MODERN_ARTWORK -> R.layout.widget_modern_artwork
             WidgetStyle.ALBUM_POSTER -> R.layout.widget_album_poster
@@ -155,7 +156,7 @@ object CadenceWidgetUpdater {
                 }
             }
 
-            WidgetStyle.IPOD_CLASSIC -> {
+            WidgetStyle.IPOD_CLASSIC, WidgetStyle.IPOD_COMPACT -> {
                 rv.setImageViewBitmap(R.id.ipod_screen_bg, WidgetBitmapFactory.createIpodScreenBitmap(context, colors))
                 rv.setImageViewBitmap(R.id.ipod_wheel_bg, WidgetBitmapFactory.createIpodWheelBitmap(colors))
                 val artBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
@@ -232,12 +233,13 @@ object CadenceWidgetUpdater {
         }
         val albumText = track?.album.orEmpty()
 
-        val titleColor = if (config.style == WidgetStyle.ALBUM_POSTER || config.style == WidgetStyle.IPOD_CLASSIC) {
+        val isIpodStyle = config.style == WidgetStyle.IPOD_CLASSIC || config.style == WidgetStyle.IPOD_COMPACT
+        val titleColor = if (config.style == WidgetStyle.ALBUM_POSTER || isIpodStyle) {
             0xFFFFFFFF.toInt()
         } else {
             colors.textPrimary
         }
-        val secondaryColor = if (config.style == WidgetStyle.ALBUM_POSTER || config.style == WidgetStyle.IPOD_CLASSIC) {
+        val secondaryColor = if (config.style == WidgetStyle.ALBUM_POSTER || isIpodStyle) {
             0xFFD8E2F2.toInt()
         } else {
             colors.textSecondary
@@ -297,17 +299,17 @@ object CadenceWidgetUpdater {
 
         // 5. Transport Buttons + Tint + Click PendingIntents
         val iconTint = when (config.style) {
-            WidgetStyle.IPOD_CLASSIC -> colors.wheelIconTint
+            WidgetStyle.IPOD_CLASSIC, WidgetStyle.IPOD_COMPACT -> colors.wheelIconTint
             WidgetStyle.ALBUM_POSTER -> 0xFFFFFFFF.toInt()
             else -> colors.textPrimary
         }
 
         rv.setImageViewResource(R.id.btn_play_pause, if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
-        rv.setInt(R.id.btn_play_pause, "setColorFilter", if (config.style == WidgetStyle.IPOD_CLASSIC) iconTint else colors.accent)
+        rv.setInt(R.id.btn_play_pause, "setColorFilter", if (isIpodStyle) iconTint else colors.accent)
         rv.setInt(R.id.btn_prev, "setColorFilter", iconTint)
         rv.setInt(R.id.btn_next, "setColorFilter", iconTint)
 
-        val skipVis = if (config.showSkipButtons || config.style == WidgetStyle.IPOD_CLASSIC) View.VISIBLE else View.GONE
+        val skipVis = if (config.showSkipButtons || isIpodStyle) View.VISIBLE else View.GONE
         rv.setViewVisibility(R.id.btn_prev, skipVis)
         rv.setViewVisibility(R.id.btn_next, skipVis)
 
@@ -408,6 +410,7 @@ object CadenceWidgetUpdater {
                 WidgetStyle.VINYL_SIDE -> R.layout.widget_vinyl_side
                 WidgetStyle.VINYL_CENTER -> R.layout.widget_vinyl_center
                 WidgetStyle.IPOD_CLASSIC -> R.layout.widget_ipod_classic
+                WidgetStyle.IPOD_COMPACT -> R.layout.widget_ipod_compact
                 WidgetStyle.CASSETTE_RETRO -> R.layout.widget_cassette_retro
                 WidgetStyle.MODERN_ARTWORK -> R.layout.widget_modern_artwork
                 WidgetStyle.ALBUM_POSTER -> R.layout.widget_album_poster
@@ -434,7 +437,7 @@ object CadenceWidgetUpdater {
         iconTint: Int,
         openMusicAppPi: PendingIntent
     ) {
-        if (config.style == WidgetStyle.IPOD_CLASSIC) {
+        if (config.style == WidgetStyle.IPOD_CLASSIC || config.style == WidgetStyle.IPOD_COMPACT) {
             // Center tactile wheel button always stays active (Play/Pause or chosen Extra Action)
             val pi = when (config.extraButtonAction) {
                 ExtraButtonAction.NONE ->
