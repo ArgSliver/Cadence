@@ -187,29 +187,40 @@ object WidgetScaler {
         val innerW = (w - padH * 2f).coerceAtLeast(100f)
         val innerH = (h - padV * 2f).coerceAtLeast(60f)
 
-        val sourceBadge = (if (auto) (28f * autoFactor).coerceIn(24f, 38f) else 30f)
-            .let { (it * elemUser).coerceIn(20f, 46f) }
+        val sourceBadge = (if (auto) (31f * autoFactor).coerceIn(28f, 40f) else 32f)
+            .let { (it * elemUser).coerceIn(22f, 48f) }
 
-        val textFactor = if (auto) (0.86f + 0.16f * autoFactor) * txtUser else txtUser
-        val titleSp = (14.5f * textFactor).coerceIn(10f, 24f)
-        val artistSp = (11.5f * textFactor).coerceIn(8.5f, 19f)
-        val albumSp = (10.5f * textFactor).coerceIn(8f, 16f)
-        val timeSp = (9.5f * textFactor).coerceIn(7.5f, 14f)
+        val textFactor = if (auto) (0.90f + 0.14f * autoFactor) * txtUser else txtUser
+        val titleSp = (15.2f * textFactor).coerceIn(11f, 24f)
+        val artistSp = (12.0f * textFactor).coerceIn(9f, 19f)
+        val albumSp = (10.8f * textFactor).coerceIn(8.5f, 16f)
+        val timeSp = (10.0f * textFactor).coerceIn(8f, 14f)
         val progressHeight = (if (auto) (4.5f * autoFactor).coerceIn(3.5f, 7f) else 4.5f * elemUser).coerceIn(3f, 9f)
 
         fun fitTransportRow(availableWidthDp: Float, desiredPlayDp: Float): Triple<Float, Float, Float> {
             val hasSkips = config.showSkipButtons
             val hasExtra = config.extraButtonAction != ExtraButtonAction.NONE
-            // Estimate total horizontal footprint in multiples of playButtonDp
-            val widthMultiple = 1.0f + (if (hasSkips) 1.95f else 0f) + (if (hasExtra) 0.92f else 0f)
-            val maxPlayThatFits = ((availableWidthDp - 8f) / widthMultiple).coerceAtLeast(24f)
-            val play = desiredPlayDp.coerceIn(26f, min(72f, maxPlayThatFits))
-            val skip = (play * 0.82f).coerceIn(22f, 58f)
-            val extra = (play * 0.76f).coerceIn(20f, 52f)
+            val play = if (auto) {
+                val buttonMultiple = 1.0f + (if (hasSkips) 1.76f else 0f) + (if (hasExtra) 0.80f else 0f)
+                val gapReserve = (if (hasSkips) 16f else 0f) + (if (hasExtra) 6f else 0f)
+                val maxPlayThatFits = ((availableWidthDp - gapReserve) / buttonMultiple).coerceAtLeast(28f)
+                desiredPlayDp.coerceIn(30f, min(72f, maxPlayThatFits))
+            } else {
+                desiredPlayDp.coerceIn(26f, 72f)
+            }
+            val skip = (play * 0.88f).coerceIn(24f, 64f)
+            val extra = (play * 0.80f).coerceIn(22f, 58f)
             return Triple(play, skip, extra)
         }
 
-        val desiredBasePlay = (if (auto) (39f * autoFactor).coerceIn(30f, 58f) else 39f) * ctrlUser
+        // Natural baseline: ~38-42dp Play button on standard 2-row widgets (104-125dp tall),
+        // scaling smoothly up to 58dp on large 6x5 widgets without shrinking tiny on normal sizes.
+        val playBase = if (auto) {
+            (38.5f + (h - 104f).coerceAtLeast(0f) * 0.115f).coerceIn(34f, 58f)
+        } else {
+            42f
+        }
+        val desiredBasePlay = playBase * ctrlUser
 
         return when (style) {
             WidgetStyle.IPOD_COMPACT -> {
@@ -597,7 +608,7 @@ object WidgetScaler {
                 val baseReel = if (auto) min(art * 0.56f, maxReelByWidth).coerceIn(26f, 78f) else 44f
                 val reel = (baseReel * elemUser).coerceIn(22f, min(maxReelByWidth, 96f))
 
-                val desiredPlay = if (isCompactHeight) min(desiredBasePlay, 30f * ctrlUser) else desiredBasePlay
+                val desiredPlay = if (isCompactHeight) min(desiredBasePlay, 35f * ctrlUser) else desiredBasePlay
                 val (play, skip, extra) = fitTransportRow(innerW, desiredPlay)
 
                 ComputedWidgetMetrics(

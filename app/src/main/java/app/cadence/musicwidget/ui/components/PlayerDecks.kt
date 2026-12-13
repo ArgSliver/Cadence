@@ -1821,11 +1821,13 @@ private fun DeckTransportRow(
     val onAccent = Color(colors.onAccent)
 
     val skipDp = if (isFullScreen) 52.dp else metrics.skipButtonDp.dp
-    val skipIconDp = if (isFullScreen) 32.dp else (metrics.skipButtonDp * 0.62f).dp
+    val skipIconDp = if (isFullScreen) 34.dp else (metrics.skipButtonDp * 0.72f).dp
     val playDp = if (isFullScreen) 66.dp else metrics.playButtonDp.dp
-    val playIconDp = if (isFullScreen) 36.dp else (metrics.playButtonDp * 0.58f).dp
+    val playIconDp = if (isFullScreen) 38.dp else (metrics.playButtonDp * 0.62f).dp
     val extraDp = if (isFullScreen) 44.dp else metrics.extraButtonDp.dp
-    val extraIconDp = if (isFullScreen) 24.dp else (metrics.extraButtonDp * 0.58f).dp
+    val extraIconDp = if (isFullScreen) 26.dp else (metrics.extraButtonDp * 0.62f).dp
+    val playGapDp = if (isFullScreen) 18.dp else (metrics.playButtonDp * 0.26f).coerceIn(6f, 16f).dp
+    val extraGapDp = if (isFullScreen) 12.dp else (metrics.playButtonDp * 0.18f).coerceIn(4f, 12f).dp
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1844,7 +1846,7 @@ private fun DeckTransportRow(
                     modifier = Modifier.size(skipIconDp)
                 )
             }
-            Spacer(Modifier.width(if (isFullScreen) 18.dp else 6.dp))
+            Spacer(Modifier.width(playGapDp))
         }
 
         Box(
@@ -1864,7 +1866,7 @@ private fun DeckTransportRow(
         }
 
         if (config.showSkipButtons) {
-            Spacer(Modifier.width(if (isFullScreen) 18.dp else 6.dp))
+            Spacer(Modifier.width(playGapDp))
             IconButton(
                 onClick = callbacks.onNext,
                 modifier = Modifier.size(skipDp)
@@ -1879,7 +1881,7 @@ private fun DeckTransportRow(
         }
 
         if (config.extraButtonAction != ExtraButtonAction.NONE) {
-            Spacer(Modifier.width(if (isFullScreen) 12.dp else 4.dp))
+            Spacer(Modifier.width(extraGapDp))
             val extraIcon = when (config.extraButtonAction) {
                 ExtraButtonAction.SEEK_BACK_10 -> Icons.Rounded.Replay10
                 ExtraButtonAction.SEEK_FORWARD_10 -> Icons.Rounded.Forward10

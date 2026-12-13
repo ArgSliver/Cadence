@@ -242,4 +242,22 @@ class SourceResolverTest {
         assertTrue(centerLarge.artworkDp > centerCompact.artworkDp * 1.5f)
         assertTrue(centerLarge.reelDp > centerCompact.reelDp)
     }
+
+    @Test
+    fun defaultSixByTwoTransportButtonsAreNormalSizedAndFitComfortably() {
+        val cfg = WidgetConfig(
+            style = WidgetStyle.MODERN_ARTWORK,
+            autoScale = true,
+            extraButtonAction = app.cadence.musicwidget.model.ExtraButtonAction.OPEN_SOURCE_APP
+        )
+        val m = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(
+            WidgetStyle.MODERN_ARTWORK, 389f, 120f, cfg
+        )
+        assertTrue("Default 6x2 Play button should be >= 40dp, was ${m.playButtonDp}", m.playButtonDp >= 40f)
+        assertTrue("Default 6x2 Skip buttons should be >= 35dp, was ${m.skipButtonDp}", m.skipButtonDp >= 35f)
+        assertTrue("Default 6x2 Extra button should be >= 32dp, was ${m.extraButtonDp}", m.extraButtonDp >= 32f)
+        val rightColW = 389f - m.paddingH * 2f - m.artworkDp - 14f
+        val buttonsTotalW = m.playButtonDp + m.skipButtonDp * 2f + m.extraButtonDp + 30f
+        assertTrue("All 4 buttons ($buttonsTotalW dp) must fit inside right column ($rightColW dp)", buttonsTotalW <= rightColW)
+    }
 }

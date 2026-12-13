@@ -308,7 +308,16 @@ object CadenceWidgetUpdater {
         }
 
         rv.setImageViewResource(R.id.btn_play_pause, if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
-        rv.setInt(R.id.btn_play_pause, "setColorFilter", if (isIpodStyle) iconTint else colors.accent)
+        if (!isIpodStyle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            rv.setColorStateList(
+                R.id.btn_play_pause,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(colors.accent)
+            )
+            rv.setInt(R.id.btn_play_pause, "setColorFilter", colors.onAccent)
+        } else {
+            rv.setInt(R.id.btn_play_pause, "setColorFilter", if (isIpodStyle) iconTint else colors.accent)
+        }
         rv.setInt(R.id.btn_prev, "setColorFilter", iconTint)
         rv.setInt(R.id.btn_next, "setColorFilter", iconTint)
 
@@ -574,6 +583,35 @@ object CadenceWidgetUpdater {
             rv.setViewLayoutHeight(id, heightDp, TypedValue.COMPLEX_UNIT_DIP)
         }
 
+        fun padDp(id: Int, padAllDp: Float) {
+            val px = (padAllDp * density).toInt().coerceAtLeast(1)
+            rv.setViewPadding(id, px, px, px, px)
+        }
+
+        fun applyStandardTransportButtons(pillSkips: Boolean = false, cassetteShape: Boolean = false) {
+            val playH = if (cassetteShape) (m.playButtonDp * 0.88f).coerceAtLeast(28f) else m.playButtonDp
+            val skipH = if (cassetteShape) (m.skipButtonDp * 0.88f).coerceAtLeast(26f) else m.skipButtonDp
+            sizeDp(R.id.btn_play_pause, m.playButtonDp, playH)
+            sizeDp(R.id.btn_prev, m.skipButtonDp, skipH)
+            sizeDp(R.id.btn_next, m.skipButtonDp, skipH)
+            sizeDp(R.id.btn_extra, m.extraButtonDp)
+
+            // Dynamic proportional icon padding keeps icons bold & crisp instead of choked by static XML padding
+            padDp(R.id.btn_play_pause, (minOf(m.playButtonDp, playH) * 0.19f).coerceIn(4f, 11f))
+            val skipPadRatio = if (pillSkips) 0.17f else 0.13f
+            val skipPad = (minOf(m.skipButtonDp, skipH) * skipPadRatio).coerceIn(3f, 9f)
+            padDp(R.id.btn_prev, skipPad)
+            padDp(R.id.btn_next, skipPad)
+            padDp(R.id.btn_extra, (m.extraButtonDp * 0.17f).coerceIn(3.5f, 8.5f))
+
+            // Balanced horizontal breathing room between transport buttons
+            val playMargin = (m.playButtonDp * 0.28f).coerceIn(8f, 18f)
+            val extraMargin = (m.playButtonDp * 0.22f).coerceIn(6f, 14f)
+            rv.setViewLayoutMargin(R.id.btn_play_pause, RemoteViews.MARGIN_START, playMargin, TypedValue.COMPLEX_UNIT_DIP)
+            rv.setViewLayoutMargin(R.id.btn_play_pause, RemoteViews.MARGIN_END, playMargin, TypedValue.COMPLEX_UNIT_DIP)
+            rv.setViewLayoutMargin(R.id.btn_extra, RemoteViews.MARGIN_START, extraMargin, TypedValue.COMPLEX_UNIT_DIP)
+        }
+
         // Source switcher badge & progress bar height
         sizeDp(R.id.btn_source, m.sourceBadgeDp)
         rv.setViewLayoutHeight(R.id.progress_bar, m.progressHeightDp, TypedValue.COMPLEX_UNIT_DIP)
@@ -588,18 +626,20 @@ object CadenceWidgetUpdater {
                     m.wheelTopMarginDp,
                     TypedValue.COMPLEX_UNIT_DIP
                 )
+                val wheelPlayH = (m.wheelButtonDp * 0.85f).coerceAtLeast(18f)
                 sizeDp(R.id.btn_prev, m.wheelButtonDp)
                 sizeDp(R.id.btn_next, m.wheelButtonDp)
-                sizeDp(R.id.btn_play_pause, m.wheelButtonDp, (m.wheelButtonDp * 0.85f).coerceAtLeast(18f))
+                sizeDp(R.id.btn_play_pause, m.wheelButtonDp, wheelPlayH)
                 sizeDp(R.id.btn_extra, m.wheelCenterDp)
+                val wheelPad = (m.wheelButtonDp * 0.16f).coerceIn(2.5f, 7f)
+                padDp(R.id.btn_prev, wheelPad)
+                padDp(R.id.btn_next, wheelPad)
+                padDp(R.id.btn_play_pause, (wheelPlayH * 0.15f).coerceIn(2.5f, 6.5f))
             }
 
             WidgetStyle.MODERN_ARTWORK -> {
                 sizeDp(R.id.art_primary, m.artworkDp)
-                sizeDp(R.id.btn_play_pause, m.playButtonDp)
-                sizeDp(R.id.btn_prev, m.skipButtonDp)
-                sizeDp(R.id.btn_next, m.skipButtonDp)
-                sizeDp(R.id.btn_extra, m.extraButtonDp)
+                applyStandardTransportButtons(pillSkips = false)
             }
 
             WidgetStyle.VINYL_SIDE -> {
@@ -608,10 +648,7 @@ object CadenceWidgetUpdater {
                 sizeDp(R.id.vinyl_label, m.vinylLabelDp)
                 sizeDp(R.id.art_primary, m.artworkDp)
                 sizeDp(R.id.vinyl_tonearm, m.tonearmWidthDp, m.tonearmHeightDp)
-                sizeDp(R.id.btn_play_pause, m.playButtonDp)
-                sizeDp(R.id.btn_prev, m.skipButtonDp)
-                sizeDp(R.id.btn_next, m.skipButtonDp)
-                sizeDp(R.id.btn_extra, m.extraButtonDp)
+                applyStandardTransportButtons(pillSkips = false)
             }
 
             WidgetStyle.VINYL_CENTER -> {
@@ -619,20 +656,14 @@ object CadenceWidgetUpdater {
                 sizeDp(R.id.vinyl_disc_container, m.vinylDiscDp)
                 sizeDp(R.id.art_primary, m.vinylLabelDp)
                 sizeDp(R.id.vinyl_tonearm, m.tonearmWidthDp, m.tonearmHeightDp)
-                sizeDp(R.id.btn_play_pause, m.playButtonDp)
-                sizeDp(R.id.btn_prev, m.skipButtonDp)
-                sizeDp(R.id.btn_next, m.skipButtonDp)
-                sizeDp(R.id.btn_extra, m.extraButtonDp)
+                applyStandardTransportButtons(pillSkips = false)
             }
 
             WidgetStyle.CASSETTE_RETRO, WidgetStyle.CASSETTE_CENTER -> {
                 sizeDp(R.id.art_primary, m.artworkDp)
                 sizeDp(R.id.reel_left_container, m.reelDp)
                 sizeDp(R.id.reel_right_container, m.reelDp)
-                sizeDp(R.id.btn_play_pause, m.playButtonDp, (m.playButtonDp * 0.86f).coerceAtLeast(24f))
-                sizeDp(R.id.btn_prev, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(22f))
-                sizeDp(R.id.btn_next, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(22f))
-                sizeDp(R.id.btn_extra, m.extraButtonDp)
+                applyStandardTransportButtons(pillSkips = true, cassetteShape = true)
             }
 
             WidgetStyle.CASSETTE_SIDE -> {
@@ -640,17 +671,11 @@ object CadenceWidgetUpdater {
                 sizeDp(R.id.art_primary, m.artworkDp)
                 sizeDp(R.id.reel_left_container, m.reelDp)
                 sizeDp(R.id.reel_right_container, m.reelDp)
-                sizeDp(R.id.btn_play_pause, m.playButtonDp, (m.playButtonDp * 0.86f).coerceAtLeast(24f))
-                sizeDp(R.id.btn_prev, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(22f))
-                sizeDp(R.id.btn_next, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(22f))
-                sizeDp(R.id.btn_extra, m.extraButtonDp)
+                applyStandardTransportButtons(pillSkips = true, cassetteShape = true)
             }
 
             WidgetStyle.ALBUM_POSTER -> {
-                sizeDp(R.id.btn_play_pause, m.playButtonDp)
-                sizeDp(R.id.btn_prev, m.skipButtonDp)
-                sizeDp(R.id.btn_next, m.skipButtonDp)
-                sizeDp(R.id.btn_extra, m.extraButtonDp)
+                applyStandardTransportButtons(pillSkips = true)
             }
         }
     }
