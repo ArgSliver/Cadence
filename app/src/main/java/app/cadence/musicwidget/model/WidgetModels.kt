@@ -135,7 +135,11 @@ data class WidgetConfig(
     val sourceButtonAction: SourceButtonAction = SourceButtonAction.CYCLE_APPS,
     val artworkTapAction: ArtworkTapAction = ArtworkTapAction.OPEN_SOURCE_APP,
     val fontStyle: FontStyleOption = FontStyleOption.DEFAULT,
+    val autoScale: Boolean = true,
     val textScale: Float = 1.0f,
+    val artworkScale: Float = 1.0f,
+    val controlsScale: Float = 1.0f,
+    val elementScale: Float = 1.0f,
     val sourceMode: SourceSelectionMode = SourceSelectionMode.AUTO,
     val pinnedPackageName: String? = null
 )

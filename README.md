@@ -32,9 +32,11 @@ Cadence is a 100% offline, battery-optimized, open-source (MIT) Android music di
   - **Pinned Mode** locks any widget (or the full-screen deck) to a single client (e.g., *Nori only*) and displays that app's real launcher icon with an accent lock ring — even while other media apps play.
   - Configurable between **1-Tap Cycle** (`Auto → Active/Starred Apps`) and **Quick Picker**.
 - **Tap Widget to Open Active Player**: Tapping the widget opens whichever music app is currently open/playing (or your pinned player), while dedicated transport buttons control Play/Pause, Skip, and Seek directly from the home screen.
-- **Deep Customization & Offline Theming**:
+- **Deep Customization, Responsive Auto-Scale & Offline Theming**:
   - 9 built-in themes: **Album Dynamic** (offline palette extraction from current cover art), **Material You**, **AMOLED Pitch**, **Nord Frost**, **Catppuccin Mocha**, **Gruvbox Retro**, **Tokyo Night**, **Paper Light**, and **Custom Palette**.
-  - 8 hardware shell finishes, corner radius, background opacity, art corner radius, font style, text scale, visibility toggles, custom 4th button actions, per-widget overrides, and offline JSON theme export/import.
+  - **Responsive Auto-Scale & Per-Part Manual Scaling**: Automatically scales artwork, typography, transport buttons, vinyl platters, cassette reels, and iPod click wheels to fit any widget size — or independently scale **Picture**, **Text**, **Buttons**, and **Hardware Elements** per widget.
+  - **True-to-Size Widget Studio**: Shows each placed widget's real dimensions (`dp` & approximate grid cells) and renders a proportional live preview matching its actual size on your home screen.
+  - 8 hardware shell finishes, corner radius, background opacity, art corner radius, font style, visibility toggles, custom 4th button actions, per-widget overrides, and offline JSON theme export/import.
 - **Full-Screen Companion App**: Interactive 60fps spinning vinyl & animated tonearm, seekable progress bar, immersive desk-dock mode, and optional keep-screen-awake setting.
 
 ## First-Time Setup (Android 13+ Restricted Settings)

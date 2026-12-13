@@ -65,13 +65,13 @@ object CadenceWidgetUpdater {
 
         val rv = RemoteViews(context.packageName, layoutRes)
 
-        // Approximate widget dimensions in px for crisp background rendering
-        val options = manager.getAppWidgetOptions(appWidgetId)
-        val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280).coerceAtLeast(180)
-        val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140).coerceAtLeast(100)
+        // Measure true widget dimensions in dp & compute auto + manual per-part scaling metrics
+        val bounds = WidgetScaler.readWidgetBounds(context, appWidgetId)
+        val metrics = WidgetScaler.computeMetrics(config.style, bounds.widthDp, bounds.heightDp, config)
         val density = context.resources.displayMetrics.density
-        val bgWidthPx = (minWidthDp * density).toInt()
-        val bgHeightPx = (minHeightDp * density).toInt()
+        val bgWidthPx = (bounds.widthDp * density).toInt()
+        val bgHeightPx = (bounds.heightDp * density).toInt()
+        val artRenderPx = (metrics.artworkDp * density).toInt().coerceIn(96, 512)
 
         // 1. Background / Chassis / Full-Bleed Poster Backdrop
         if (config.style == WidgetStyle.ALBUM_POSTER) {
@@ -95,6 +95,9 @@ object CadenceWidgetUpdater {
             rv.setImageViewBitmap(R.id.widget_bg, bgBmp)
         }
 
+        // Apply dynamic container padding & element sizes (API 31+ layout sizing + API 26+ padding/text)
+        applyDynamicScaling(context, rv, config.style, metrics)
+
         // 2. Style-Specific Visuals (Vinyl spin, Tonearm, iPod LCD/Click Wheel, Cassette Reels)
         val isPlaying = track?.isPlaying == true
         when (config.style) {
@@ -102,7 +105,7 @@ object CadenceWidgetUpdater {
                 val sleeveBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
                     context = context,
                     source = albumArt,
-                    sizePx = 220,
+                    sizePx = artRenderPx,
                     cornerRadiusDp = config.artCornerRadiusDp,
                     accentColor = colors.accent,
                     surfaceColor = colors.surface
@@ -111,7 +114,7 @@ object CadenceWidgetUpdater {
 
                 val labelBmp = WidgetBitmapFactory.createVinylCenterLabelBitmap(
                     source = albumArt,
-                    sizePx = 110,
+                    sizePx = (metrics.vinylLabelDp * density).toInt().coerceIn(72, 240),
                     accentColor = colors.accent,
                     surfaceColor = colors.surface
                 )
@@ -135,7 +138,7 @@ object CadenceWidgetUpdater {
             WidgetStyle.VINYL_CENTER -> {
                 val labelBmp = WidgetBitmapFactory.createVinylCenterLabelBitmap(
                     source = albumArt,
-                    sizePx = 150,
+                    sizePx = (metrics.vinylLabelDp * density).toInt().coerceIn(84, 240),
                     accentColor = colors.accent,
                     surfaceColor = colors.surface
                 )
@@ -162,7 +165,7 @@ object CadenceWidgetUpdater {
                 val artBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
                     context = context,
                     source = albumArt,
-                    sizePx = 140,
+                    sizePx = artRenderPx,
                     cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
                     accentColor = colors.accent,
                     surfaceColor = colors.surface
@@ -177,6 +180,7 @@ object CadenceWidgetUpdater {
                 rv.setTextViewText(R.id.ipod_status_label, statusText)
                 rv.setTextColor(R.id.ipod_status_label, colors.accent)
                 rv.setTextColor(R.id.ipod_btn_menu, colors.wheelIconTint)
+                rv.setTextViewTextSize(R.id.ipod_btn_menu, TypedValue.COMPLEX_UNIT_SP, metrics.wheelMenuSp)
                 rv.setOnClickPendingIntent(
                     R.id.ipod_btn_menu,
                     openCadencePendingIntent(context, appWidgetId, 101)
@@ -187,7 +191,7 @@ object CadenceWidgetUpdater {
                 val artBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
                     context = context,
                     source = albumArt,
-                    sizePx = 120,
+                    sizePx = artRenderPx,
                     cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
                     accentColor = colors.accent,
                     surfaceColor = colors.surface
@@ -205,7 +209,7 @@ object CadenceWidgetUpdater {
                 val artBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
                     context = context,
                     source = albumArt,
-                    sizePx = 256,
+                    sizePx = artRenderPx,
                     cornerRadiusDp = config.artCornerRadiusDp,
                     accentColor = colors.accent,
                     surfaceColor = colors.surface
@@ -247,13 +251,13 @@ object CadenceWidgetUpdater {
 
         rv.setTextViewText(R.id.text_title, titleText)
         rv.setTextColor(R.id.text_title, titleColor)
-        rv.setTextViewTextSize(R.id.text_title, TypedValue.COMPLEX_UNIT_SP, (14.5f * config.textScale).coerceIn(11f, 20f))
+        rv.setTextViewTextSize(R.id.text_title, TypedValue.COMPLEX_UNIT_SP, metrics.titleSp)
 
         if (config.showArtist) {
             rv.setViewVisibility(R.id.text_artist, View.VISIBLE)
             rv.setTextViewText(R.id.text_artist, artistText)
             rv.setTextColor(R.id.text_artist, secondaryColor)
-            rv.setTextViewTextSize(R.id.text_artist, TypedValue.COMPLEX_UNIT_SP, (11.5f * config.textScale).coerceIn(9f, 16f))
+            rv.setTextViewTextSize(R.id.text_artist, TypedValue.COMPLEX_UNIT_SP, metrics.artistSp)
         } else {
             rv.setViewVisibility(R.id.text_artist, View.GONE)
         }
@@ -262,6 +266,7 @@ object CadenceWidgetUpdater {
             rv.setViewVisibility(R.id.text_album, View.VISIBLE)
             rv.setTextViewText(R.id.text_album, albumText)
             rv.setTextColor(R.id.text_album, ColorUtils.setAlphaComponent(secondaryColor, 185))
+            rv.setTextViewTextSize(R.id.text_album, TypedValue.COMPLEX_UNIT_SP, metrics.albumSp)
         } else {
             rv.setViewVisibility(R.id.text_album, View.GONE)
         }
@@ -290,6 +295,8 @@ object CadenceWidgetUpdater {
                 rv.setTextViewText(R.id.text_duration, SourceResolver.formatDuration(durMs))
                 rv.setTextColor(R.id.text_elapsed, secondaryColor)
                 rv.setTextColor(R.id.text_duration, secondaryColor)
+                rv.setTextViewTextSize(R.id.text_elapsed, TypedValue.COMPLEX_UNIT_SP, metrics.timeSp)
+                rv.setTextViewTextSize(R.id.text_duration, TypedValue.COMPLEX_UNIT_SP, metrics.timeSp)
             } else {
                 rv.setViewVisibility(R.id.timestamps_row, View.GONE)
             }
@@ -545,6 +552,94 @@ object CadenceWidgetUpdater {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    private fun applyDynamicScaling(
+        context: Context,
+        rv: RemoteViews,
+        style: WidgetStyle,
+        m: ComputedWidgetMetrics
+    ) {
+        val density = context.resources.displayMetrics.density
+        val padHPx = (m.paddingH * density).toInt()
+        val padVPx = (m.paddingV * density).toInt()
+        rv.setViewPadding(R.id.content_row, padHPx, padVPx, padHPx, padVPx)
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+
+        fun sizeDp(id: Int, widthDp: Float, heightDp: Float = widthDp) {
+            rv.setViewLayoutWidth(id, widthDp, TypedValue.COMPLEX_UNIT_DIP)
+            rv.setViewLayoutHeight(id, heightDp, TypedValue.COMPLEX_UNIT_DIP)
+        }
+
+        // Source switcher badge & progress bar height
+        sizeDp(R.id.btn_source, m.sourceBadgeDp)
+        rv.setViewLayoutHeight(R.id.progress_bar, m.progressHeightDp, TypedValue.COMPLEX_UNIT_DIP)
+
+        when (style) {
+            WidgetStyle.IPOD_COMPACT, WidgetStyle.IPOD_CLASSIC -> {
+                sizeDp(R.id.art_primary, m.artworkDp)
+                sizeDp(R.id.ipod_wheel_container, m.wheelDp)
+                rv.setViewLayoutMargin(
+                    R.id.ipod_wheel_container,
+                    RemoteViews.MARGIN_TOP,
+                    m.wheelTopMarginDp,
+                    TypedValue.COMPLEX_UNIT_DIP
+                )
+                sizeDp(R.id.btn_prev, m.wheelButtonDp)
+                sizeDp(R.id.btn_next, m.wheelButtonDp)
+                sizeDp(R.id.btn_play_pause, m.wheelButtonDp, (m.wheelButtonDp * 0.85f).coerceAtLeast(18f))
+                sizeDp(R.id.btn_extra, m.wheelCenterDp)
+            }
+
+            WidgetStyle.MODERN_ARTWORK -> {
+                sizeDp(R.id.art_primary, m.artworkDp)
+                sizeDp(R.id.btn_play_pause, m.playButtonDp)
+                sizeDp(R.id.btn_prev, m.skipButtonDp)
+                sizeDp(R.id.btn_next, m.skipButtonDp)
+                sizeDp(R.id.btn_extra, m.extraButtonDp)
+            }
+
+            WidgetStyle.VINYL_SIDE -> {
+                sizeDp(R.id.vinyl_stage, m.vinylStageWidthDp, m.vinylStageHeightDp)
+                sizeDp(R.id.vinyl_disc_container, m.vinylDiscDp)
+                sizeDp(R.id.vinyl_label, m.vinylLabelDp)
+                sizeDp(R.id.art_primary, m.artworkDp)
+                sizeDp(R.id.vinyl_tonearm, m.tonearmWidthDp, m.tonearmHeightDp)
+                sizeDp(R.id.btn_play_pause, m.playButtonDp)
+                sizeDp(R.id.btn_prev, m.skipButtonDp)
+                sizeDp(R.id.btn_next, m.skipButtonDp)
+                sizeDp(R.id.btn_extra, m.extraButtonDp)
+            }
+
+            WidgetStyle.VINYL_CENTER -> {
+                sizeDp(R.id.vinyl_stage, m.vinylStageWidthDp, m.vinylStageHeightDp)
+                sizeDp(R.id.vinyl_disc_container, m.vinylDiscDp)
+                sizeDp(R.id.art_primary, m.vinylLabelDp)
+                sizeDp(R.id.vinyl_tonearm, m.tonearmWidthDp, m.tonearmHeightDp)
+                sizeDp(R.id.btn_play_pause, m.playButtonDp)
+                sizeDp(R.id.btn_prev, m.skipButtonDp)
+                sizeDp(R.id.btn_next, m.skipButtonDp)
+                sizeDp(R.id.btn_extra, m.extraButtonDp)
+            }
+
+            WidgetStyle.CASSETTE_RETRO -> {
+                sizeDp(R.id.art_primary, m.artworkDp)
+                sizeDp(R.id.reel_left_container, m.reelDp)
+                sizeDp(R.id.reel_right_container, m.reelDp)
+                sizeDp(R.id.btn_play_pause, m.playButtonDp, (m.playButtonDp * 0.86f).coerceAtLeast(26f))
+                sizeDp(R.id.btn_prev, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(24f))
+                sizeDp(R.id.btn_next, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(24f))
+                sizeDp(R.id.btn_extra, m.extraButtonDp)
+            }
+
+            WidgetStyle.ALBUM_POSTER -> {
+                sizeDp(R.id.btn_play_pause, m.playButtonDp)
+                sizeDp(R.id.btn_prev, m.skipButtonDp)
+                sizeDp(R.id.btn_next, m.skipButtonDp)
+                sizeDp(R.id.btn_extra, m.extraButtonDp)
+            }
+        }
     }
 
     private fun actionPendingIntent(

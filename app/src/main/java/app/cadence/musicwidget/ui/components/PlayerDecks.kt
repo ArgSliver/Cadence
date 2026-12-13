@@ -80,6 +80,9 @@ import app.cadence.musicwidget.model.WidgetConfig
 import app.cadence.musicwidget.model.WidgetStyle
 import app.cadence.musicwidget.theme.ResolvedWidgetColors
 import app.cadence.musicwidget.ui.theme.toFontFamily
+import app.cadence.musicwidget.widget.ComputedWidgetMetrics
+import app.cadence.musicwidget.widget.WidgetBoundsDp
+import app.cadence.musicwidget.widget.WidgetScaler
 
 data class DeckPlaybackUiState(
     val title: String,
@@ -111,6 +114,7 @@ fun CadencePlayerDeck(
     playback: DeckPlaybackUiState,
     callbacks: DeckCallbacks,
     isFullScreen: Boolean,
+    previewBoundsDp: WidgetBoundsDp? = null,
     modifier: Modifier = Modifier
 ) {
     // Smooth, angle-preserving turntable/reel spin loop that stops immediately when paused (zero idle cost!)
@@ -137,6 +141,12 @@ fun CadencePlayerDeck(
         animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = 0.78f),
         label = "tonearm_angle"
     )
+
+    val previewW = previewBoundsDp?.widthDp ?: 340f
+    val previewH = previewBoundsDp?.heightDp ?: 145f
+    val metrics = remember(config, previewW, previewH) {
+        WidgetScaler.computeMetrics(config.style, previewW, previewH, config)
+    }
 
     val cornerShape = RoundedCornerShape(config.cornerRadiusDp.dp)
     val surfaceColor = Color(colors.surface)
@@ -170,25 +180,25 @@ fun CadencePlayerDeck(
     ) {
         when (config.style) {
             WidgetStyle.VINYL_SIDE -> VinylSideDeck(
-                config, colors, playback, callbacks, spinDegrees, tonearmAngle, isFullScreen
+                config, colors, playback, callbacks, spinDegrees, tonearmAngle, isFullScreen, metrics
             )
             WidgetStyle.VINYL_CENTER -> VinylCenterDeck(
-                config, colors, playback, callbacks, spinDegrees, tonearmAngle, isFullScreen
+                config, colors, playback, callbacks, spinDegrees, tonearmAngle, isFullScreen, metrics
             )
             WidgetStyle.IPOD_CLASSIC -> IpodClassicDeck(
-                config, colors, playback, callbacks, isFullScreen
+                config, colors, playback, callbacks, isFullScreen, metrics
             )
             WidgetStyle.IPOD_COMPACT -> IpodCompactDeck(
-                config, colors, playback, callbacks, isFullScreen
+                config, colors, playback, callbacks, isFullScreen, metrics
             )
             WidgetStyle.CASSETTE_RETRO -> CassetteRetroDeck(
-                config, colors, playback, callbacks, spinDegrees, isFullScreen
+                config, colors, playback, callbacks, spinDegrees, isFullScreen, metrics
             )
             WidgetStyle.MODERN_ARTWORK -> ModernArtworkDeck(
-                config, colors, playback, callbacks, isFullScreen
+                config, colors, playback, callbacks, isFullScreen, metrics
             )
             WidgetStyle.ALBUM_POSTER -> AlbumPosterDeck(
-                config, colors, playback, callbacks, isFullScreen
+                config, colors, playback, callbacks, isFullScreen, metrics
             )
         }
 
@@ -200,10 +210,11 @@ fun CadencePlayerDeck(
                 isAutoMode = playback.isAutoMode,
                 colors = colors,
                 showLabelPill = isFullScreen,
+                badgeSizeDp = if (isFullScreen) 30.dp else metrics.sourceBadgeDp.dp,
                 onClick = callbacks.onSourceClick,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(if (isFullScreen) 16.dp else 10.dp)
+                    .padding(if (isFullScreen) 16.dp else 7.dp)
             )
         }
     }
@@ -217,7 +228,8 @@ private fun VinylSideDeck(
     callbacks: DeckCallbacks,
     spinDegrees: Float,
     tonearmAngle: Float,
-    isFullScreen: Boolean
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     if (isFullScreen) {
         Column(
@@ -276,37 +288,42 @@ private fun VinylSideDeck(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                TrackMetadataBlock(config, colors, playback, centered = true, isFullScreen = true)
+                TrackMetadataBlock(config, colors, playback, centered = true, isFullScreen = true, metrics = metrics)
                 if (config.showProgressBar) {
                     Spacer(Modifier.height(16.dp))
-                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = true)
+                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = true, metrics = metrics)
                 }
                 Spacer(Modifier.height(18.dp))
-                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = true)
+                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = true, metrics = metrics)
             }
         }
     } else {
-        // Compact Widget Preview matching widget_vinyl_side.xml
+        // Compact Widget Preview matching widget_vinyl_side.xml using shared ComputedWidgetMetrics
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+                .fillMaxSize()
+                .padding(horizontal = metrics.paddingH.dp, vertical = metrics.paddingV.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(modifier = Modifier.size(width = 148.dp, height = 104.dp)) {
+            Box(
+                modifier = Modifier.size(
+                    width = metrics.vinylStageWidthDp.dp,
+                    height = metrics.vinylStageHeightDp.dp
+                )
+            ) {
                 Box(
                     modifier = Modifier
-                        .size(94.dp)
+                        .size(metrics.vinylDiscDp.dp)
                         .align(Alignment.CenterEnd)
-                        .offset(x = (-4).dp),
+                        .offset(x = (-2).dp),
                     contentAlignment = Alignment.Center
                 ) {
                     SpinningVinylDisc(
                         albumArt = playback.albumArt,
                         spinDegrees = spinDegrees,
                         colors = colors,
-                        discSize = 94.dp,
-                        labelFraction = 0.38f
+                        discSize = metrics.vinylDiscDp.dp,
+                        labelFraction = (metrics.vinylLabelDp / metrics.vinylDiscDp).coerceIn(0.28f, 0.55f)
                     )
                 }
 
@@ -316,7 +333,7 @@ private fun VinylSideDeck(
                     colors = colors,
                     onClick = callbacks.onArtClick,
                     modifier = Modifier
-                        .size(92.dp)
+                        .size(metrics.artworkDp.dp)
                         .align(Alignment.CenterStart)
                 )
 
@@ -326,23 +343,26 @@ private fun VinylSideDeck(
                         accentColor = Color(colors.accent),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .size(width = 38.dp, height = 68.dp)
+                            .size(width = metrics.tonearmWidthDp.dp, height = metrics.tonearmHeightDp.dp)
                     )
                 }
             }
 
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Box(modifier = Modifier.padding(end = if (config.showSourceButton) 36.dp else 0.dp)) {
-                    TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = false)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(modifier = Modifier.padding(end = if (config.showSourceButton) (metrics.sourceBadgeDp + 4f).dp else 0.dp)) {
+                    TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = false, metrics = metrics)
                 }
                 if (config.showProgressBar) {
-                    Spacer(Modifier.height(8.dp))
-                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = false)
+                    Spacer(Modifier.height(6.dp))
+                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = false, metrics = metrics)
                 }
-                Spacer(Modifier.height(6.dp))
-                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = false)
+                Spacer(Modifier.height(4.dp))
+                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = false, metrics = metrics)
             }
         }
     }
@@ -356,21 +376,25 @@ private fun VinylCenterDeck(
     callbacks: DeckCallbacks,
     spinDegrees: Float,
     tonearmAngle: Float,
-    isFullScreen: Boolean
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .then(if (isFullScreen) Modifier.fillMaxSize() else Modifier)
-            .padding(if (isFullScreen) 24.dp else 14.dp),
+            .fillMaxSize()
+            .padding(
+                horizontal = if (isFullScreen) 24.dp else metrics.paddingH.dp,
+                vertical = if (isFullScreen) 24.dp else metrics.paddingV.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = if (isFullScreen) Arrangement.SpaceBetween else Arrangement.Center
     ) {
         if (isFullScreen) Spacer(Modifier.height(24.dp))
 
-        val discSize = if (isFullScreen) 264.dp else 132.dp
+        val discSize = if (isFullScreen) 264.dp else metrics.vinylDiscDp.dp
+        val stageW = if (isFullScreen) discSize + 36.dp else metrics.vinylStageWidthDp.dp
         Box(
-            modifier = Modifier.size(width = discSize + 36.dp, height = discSize),
+            modifier = Modifier.size(width = stageW, height = discSize),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -388,7 +412,7 @@ private fun VinylCenterDeck(
                     spinDegrees = spinDegrees,
                     colors = colors,
                     discSize = discSize,
-                    labelFraction = 0.44f
+                    labelFraction = if (isFullScreen) 0.44f else (metrics.vinylLabelDp / metrics.vinylDiscDp).coerceIn(0.28f, 0.62f)
                 )
             }
 
@@ -399,8 +423,8 @@ private fun VinylCenterDeck(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .size(
-                            width = if (isFullScreen) 84.dp else 46.dp,
-                            height = if (isFullScreen) 168.dp else 86.dp
+                            width = if (isFullScreen) 84.dp else metrics.tonearmWidthDp.dp,
+                            height = if (isFullScreen) 168.dp else metrics.tonearmHeightDp.dp
                         )
                 )
             }
@@ -410,14 +434,14 @@ private fun VinylCenterDeck(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(if (isFullScreen) 16.dp else 8.dp))
-            TrackMetadataBlock(config, colors, playback, centered = true, isFullScreen = isFullScreen)
+            Spacer(Modifier.height(if (isFullScreen) 16.dp else 4.dp))
+            TrackMetadataBlock(config, colors, playback, centered = true, isFullScreen = isFullScreen, metrics = metrics)
             if (config.showProgressBar) {
-                Spacer(Modifier.height(if (isFullScreen) 14.dp else 6.dp))
-                DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = isFullScreen)
+                Spacer(Modifier.height(if (isFullScreen) 14.dp else 4.dp))
+                DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = isFullScreen, metrics = metrics)
             }
-            Spacer(Modifier.height(if (isFullScreen) 16.dp else 6.dp))
-            DeckTransportRow(config, colors, playback, callbacks, isFullScreen = isFullScreen)
+            Spacer(Modifier.height(if (isFullScreen) 16.dp else 4.dp))
+            DeckTransportRow(config, colors, playback, callbacks, isFullScreen = isFullScreen, metrics = metrics)
         }
     }
 }
@@ -428,7 +452,8 @@ private fun IpodClassicDeck(
     colors: ResolvedWidgetColors,
     playback: DeckPlaybackUiState,
     callbacks: DeckCallbacks,
-    isFullScreen: Boolean
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     val wheelColor = Color(colors.wheelColor)
     val wheelTint = Color(colors.wheelIconTint)
@@ -436,41 +461,43 @@ private fun IpodClassicDeck(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .then(if (isFullScreen) Modifier.fillMaxSize() else Modifier)
-            .padding(if (isFullScreen) 22.dp else 12.dp),
+            .fillMaxSize()
+            .padding(
+                horizontal = if (isFullScreen) 22.dp else metrics.paddingH.dp,
+                vertical = if (isFullScreen) 22.dp else metrics.paddingV.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = if (isFullScreen) Arrangement.SpaceBetween else Arrangement.spacedBy(10.dp)
+        verticalArrangement = if (isFullScreen) Arrangement.SpaceBetween else Arrangement.spacedBy(6.dp)
     ) {
         // Recessed Classic LCD Screen
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (isFullScreen) Modifier.weight(1f) else Modifier)
-                .clip(RoundedCornerShape(14.dp))
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
                 .background(
                     Brush.verticalGradient(
                         listOf(Color(0xFF101828), Color(0xFF090D16))
                     )
                 )
-                .border(2.5.dp, Color.Black.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
-                .padding(if (isFullScreen) 16.dp else 10.dp)
+                .border(2.dp, Color.Black.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                .padding(if (isFullScreen) 16.dp else 8.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 // Header strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(end = if (config.showSourceButton) 40.dp else 0.dp),
+                        .padding(end = if (config.showSourceButton) (metrics.sourceBadgeDp + 8f).dp else 0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = if (playback.isPlaying) "▶ NOW PLAYING" else "❚❚ PAUSED",
                         color = Color(colors.accent),
-                        fontSize = if (isFullScreen) 12.sp else 10.sp,
+                        fontSize = if (isFullScreen) 12.sp else (metrics.timeSp * 0.95f).sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = fontFamily,
                         letterSpacing = 1.sp
@@ -487,8 +514,6 @@ private fun IpodClassicDeck(
                     }
                 }
 
-                Spacer(Modifier.height(if (isFullScreen) 14.dp else 8.dp))
-
                 // LCD Content Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -499,14 +524,14 @@ private fun IpodClassicDeck(
                         cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
                         colors = colors,
                         onClick = callbacks.onArtClick,
-                        modifier = Modifier.size(if (isFullScreen) 112.dp else 56.dp)
+                        modifier = Modifier.size(if (isFullScreen) 112.dp else metrics.artworkDp.dp)
                     )
-                    Spacer(Modifier.width(if (isFullScreen) 16.dp else 10.dp))
+                    Spacer(Modifier.width(if (isFullScreen) 16.dp else 8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = playback.title,
                             color = Color.White,
-                            fontSize = ((if (isFullScreen) 20f else 14f) * config.textScale).sp,
+                            fontSize = if (isFullScreen) (20f * config.textScale).sp else metrics.titleSp.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = fontFamily,
                             maxLines = if (isFullScreen) 2 else 1,
@@ -516,7 +541,7 @@ private fun IpodClassicDeck(
                             Text(
                                 text = playback.artist,
                                 color = Color(0xFFC2CEE0),
-                                fontSize = ((if (isFullScreen) 15f else 11.5f) * config.textScale).sp,
+                                fontSize = if (isFullScreen) (15f * config.textScale).sp else metrics.artistSp.sp,
                                 fontFamily = fontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -526,7 +551,7 @@ private fun IpodClassicDeck(
                             Text(
                                 text = playback.album,
                                 color = Color(0xFF8B99B0),
-                                fontSize = ((if (isFullScreen) 13f else 10f) * config.textScale).sp,
+                                fontSize = if (isFullScreen) (13f * config.textScale).sp else metrics.albumSp.sp,
                                 fontFamily = fontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -536,22 +561,23 @@ private fun IpodClassicDeck(
                 }
 
                 if (config.showProgressBar) {
-                    Spacer(Modifier.height(if (isFullScreen) 20.dp else 8.dp))
                     DeckProgressBar(
                         config = config,
                         colors = colors.copy(textSecondary = 0xFFB8C4D8.toInt()),
                         playback = playback,
                         onSeekTo = callbacks.onSeekTo,
-                        interactive = isFullScreen
+                        interactive = isFullScreen,
+                        metrics = metrics
                     )
                 }
             }
         }
 
-        if (isFullScreen) Spacer(Modifier.height(26.dp))
+        if (isFullScreen) Spacer(Modifier.height(22.dp))
 
         // Iconic Click Wheel
-        val wheelSize = if (isFullScreen) 236.dp else 134.dp
+        val wheelSize = if (isFullScreen) 236.dp else metrics.wheelDp.dp
+        val wheelIconSize = if (isFullScreen) 30.dp else (metrics.wheelButtonDp * 0.72f).dp
         Box(
             modifier = Modifier
                 .size(wheelSize)
@@ -560,68 +586,63 @@ private fun IpodClassicDeck(
                 .border(2.dp, Color.Black.copy(alpha = 0.22f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            // MENU top
             Text(
                 text = "MENU",
                 color = wheelTint,
-                fontSize = if (isFullScreen) 13.sp else 9.sp,
+                fontSize = if (isFullScreen) 13.sp else metrics.wheelMenuSp.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
+                letterSpacing = 1.sp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = if (isFullScreen) 20.dp else 10.dp)
+                    .padding(top = if (isFullScreen) 20.dp else (metrics.wheelDp * 0.08f).dp)
                     .clickable(onClick = callbacks.onArtClick)
             )
 
-            // Previous left
             IconButton(
                 onClick = callbacks.onPrevious,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = if (isFullScreen) 12.dp else 4.dp)
+                    .size(if (isFullScreen) 48.dp else metrics.wheelButtonDp.dp)
             ) {
                 Icon(
                     Icons.Rounded.SkipPrevious,
                     contentDescription = "Previous",
                     tint = wheelTint,
-                    modifier = Modifier.size(if (isFullScreen) 30.dp else 20.dp)
+                    modifier = Modifier.size(wheelIconSize)
                 )
             }
 
-            // Next right
             IconButton(
                 onClick = callbacks.onNext,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = if (isFullScreen) 12.dp else 4.dp)
+                    .size(if (isFullScreen) 48.dp else metrics.wheelButtonDp.dp)
             ) {
                 Icon(
                     Icons.Rounded.SkipNext,
                     contentDescription = "Next",
                     tint = wheelTint,
-                    modifier = Modifier.size(if (isFullScreen) 30.dp else 20.dp)
+                    modifier = Modifier.size(wheelIconSize)
                 )
             }
 
-            // Play/Pause bottom
             IconButton(
                 onClick = callbacks.onPlayPause,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = if (isFullScreen) 10.dp else 2.dp)
+                    .size(if (isFullScreen) 48.dp else metrics.wheelButtonDp.dp)
             ) {
                 Icon(
                     if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = "Play or Pause",
                     tint = wheelTint,
-                    modifier = Modifier.size(if (isFullScreen) 30.dp else 20.dp)
+                    modifier = Modifier.size(wheelIconSize)
                 )
             }
 
-            // Center Tactile Select Button
             Box(
                 modifier = Modifier
-                    .size(wheelSize * 0.36f)
+                    .size(if (isFullScreen) wheelSize * 0.36f else metrics.wheelCenterDp.dp)
                     .clip(CircleShape)
                     .background(Color(colors.shellSecondary))
                     .border(1.5.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
@@ -645,45 +666,50 @@ private fun IpodCompactDeck(
     colors: ResolvedWidgetColors,
     playback: DeckPlaybackUiState,
     callbacks: DeckCallbacks,
-    isFullScreen: Boolean
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     val wheelColor = Color(colors.wheelColor)
     val wheelTint = Color(colors.wheelIconTint)
     val fontFamily = config.fontStyle.toFontFamily()
-    val wheelSize = if (isFullScreen) 176.dp else 118.dp
+    val wheelSize = if (isFullScreen) 176.dp else metrics.wheelDp.dp
+    val wheelIconSize = if (isFullScreen) 26.dp else (metrics.wheelButtonDp * 0.72f).dp
 
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .then(if (isFullScreen) Modifier.fillMaxSize() else Modifier)
-            .padding(if (isFullScreen) 18.dp else 12.dp),
+            .fillMaxSize()
+            .padding(
+                horizontal = if (isFullScreen) 18.dp else metrics.paddingH.dp,
+                vertical = if (isFullScreen) 18.dp else metrics.paddingV.dp
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (isFullScreen) 16.dp else 10.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (isFullScreen) 16.dp else 8.dp)
     ) {
         // Left: Recessed Classic LCD Screen
         Box(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
+                .fillMaxSize()
+                .clip(RoundedCornerShape(12.dp))
                 .background(
                     Brush.verticalGradient(
                         listOf(Color(0xFF101828), Color(0xFF090D16))
                     )
                 )
-                .border(2.dp, Color.Black.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
-                .padding(if (isFullScreen) 14.dp else 10.dp)
+                .border(2.dp, Color.Black.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                .padding(if (isFullScreen) 14.dp else 8.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(if (isFullScreen) 12.dp else 6.dp)
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = if (playback.isPlaying) "▶ NOW PLAYING" else "❚❚ PAUSED",
                     color = Color(colors.accent),
-                    fontSize = if (isFullScreen) 11.sp else 9.5.sp,
+                    fontSize = if (isFullScreen) 11.sp else (metrics.timeSp * 0.92f).sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = fontFamily,
-                    letterSpacing = 0.9.sp,
+                    letterSpacing = 0.8.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -697,14 +723,14 @@ private fun IpodCompactDeck(
                         cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
                         colors = colors,
                         onClick = callbacks.onArtClick,
-                        modifier = Modifier.size(if (isFullScreen) 76.dp else 48.dp)
+                        modifier = Modifier.size(if (isFullScreen) 76.dp else metrics.artworkDp.dp)
                     )
                     Spacer(Modifier.width(if (isFullScreen) 12.dp else 8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = playback.title,
                             color = Color.White,
-                            fontSize = ((if (isFullScreen) 17f else 13f) * config.textScale).sp,
+                            fontSize = if (isFullScreen) (17f * config.textScale).sp else metrics.titleSp.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = fontFamily,
                             maxLines = if (isFullScreen) 2 else 1,
@@ -714,7 +740,7 @@ private fun IpodCompactDeck(
                             Text(
                                 text = playback.artist,
                                 color = Color(0xFFC2CEE0),
-                                fontSize = ((if (isFullScreen) 13.5f else 11f) * config.textScale).sp,
+                                fontSize = if (isFullScreen) (13.5f * config.textScale).sp else metrics.artistSp.sp,
                                 fontFamily = fontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -724,7 +750,7 @@ private fun IpodCompactDeck(
                             Text(
                                 text = playback.album,
                                 color = Color(0xFF8B99B0),
-                                fontSize = ((if (isFullScreen) 12f else 9.5f) * config.textScale).sp,
+                                fontSize = if (isFullScreen) (12f * config.textScale).sp else metrics.albumSp.sp,
                                 fontFamily = fontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -739,16 +765,17 @@ private fun IpodCompactDeck(
                         colors = colors.copy(textSecondary = 0xFFB8C4D8.toInt()),
                         playback = playback,
                         onSeekTo = callbacks.onSeekTo,
-                        interactive = isFullScreen
+                        interactive = isFullScreen,
+                        metrics = metrics
                     )
                 }
             }
         }
 
-        // Right: Thumb-Friendly Click Wheel (with top padding so top-right source button sits cleanly above)
+        // Right: Thumb-Friendly Click Wheel (auto-scaled so nothing ever clips on compact widgets!)
         Box(
             modifier = Modifier
-                .padding(top = if (config.showSourceButton) (if (isFullScreen) 36.dp else 14.dp) else 0.dp)
+                .padding(top = if (isFullScreen) 24.dp else metrics.wheelTopMarginDp.dp)
                 .size(wheelSize)
                 .clip(CircleShape)
                 .background(wheelColor)
@@ -758,12 +785,12 @@ private fun IpodCompactDeck(
             Text(
                 text = "MENU",
                 color = wheelTint,
-                fontSize = if (isFullScreen) 11.sp else 8.5.sp,
+                fontSize = if (isFullScreen) 11.sp else metrics.wheelMenuSp.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
+                letterSpacing = 0.8.sp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = if (isFullScreen) 14.dp else 8.dp)
+                    .padding(top = if (isFullScreen) 14.dp else (metrics.wheelDp * 0.08f).dp)
                     .clickable(onClick = callbacks.onArtClick)
             )
 
@@ -771,13 +798,13 @@ private fun IpodCompactDeck(
                 onClick = callbacks.onPrevious,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = if (isFullScreen) 6.dp else 2.dp)
+                    .size(if (isFullScreen) 44.dp else metrics.wheelButtonDp.dp)
             ) {
                 Icon(
                     Icons.Rounded.SkipPrevious,
                     contentDescription = "Previous",
                     tint = wheelTint,
-                    modifier = Modifier.size(if (isFullScreen) 26.dp else 18.dp)
+                    modifier = Modifier.size(wheelIconSize)
                 )
             }
 
@@ -785,13 +812,13 @@ private fun IpodCompactDeck(
                 onClick = callbacks.onNext,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = if (isFullScreen) 6.dp else 2.dp)
+                    .size(if (isFullScreen) 44.dp else metrics.wheelButtonDp.dp)
             ) {
                 Icon(
                     Icons.Rounded.SkipNext,
                     contentDescription = "Next",
                     tint = wheelTint,
-                    modifier = Modifier.size(if (isFullScreen) 26.dp else 18.dp)
+                    modifier = Modifier.size(wheelIconSize)
                 )
             }
 
@@ -799,19 +826,19 @@ private fun IpodCompactDeck(
                 onClick = callbacks.onPlayPause,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = if (isFullScreen) 4.dp else 0.dp)
+                    .size(if (isFullScreen) 44.dp else metrics.wheelButtonDp.dp)
             ) {
                 Icon(
                     if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = "Play or Pause",
                     tint = wheelTint,
-                    modifier = Modifier.size(if (isFullScreen) 26.dp else 18.dp)
+                    modifier = Modifier.size(wheelIconSize)
                 )
             }
 
             Box(
                 modifier = Modifier
-                    .size(wheelSize * 0.35f)
+                    .size(if (isFullScreen) wheelSize * 0.35f else metrics.wheelCenterDp.dp)
                     .clip(CircleShape)
                     .background(Color(colors.shellSecondary))
                     .border(1.5.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
@@ -834,7 +861,8 @@ private fun CassetteRetroDeck(
     playback: DeckPlaybackUiState,
     callbacks: DeckCallbacks,
     spinDegrees: Float,
-    isFullScreen: Boolean
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     val progress = if (playback.durationMs > 0L) {
         (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -842,16 +870,18 @@ private fun CassetteRetroDeck(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .then(if (isFullScreen) Modifier.fillMaxSize() else Modifier)
-            .padding(if (isFullScreen) 22.dp else 14.dp),
-        verticalArrangement = if (isFullScreen) Arrangement.SpaceBetween else Arrangement.spacedBy(10.dp)
+            .fillMaxSize()
+            .padding(
+                horizontal = if (isFullScreen) 22.dp else metrics.paddingH.dp,
+                vertical = if (isFullScreen) 22.dp else metrics.paddingV.dp
+            ),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         // Top Label Strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = if (config.showSourceButton) 40.dp else 0.dp),
+                .padding(end = if (config.showSourceButton) (metrics.sourceBadgeDp + 8f).dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ArtworkBox(
@@ -859,11 +889,11 @@ private fun CassetteRetroDeck(
                 cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
                 colors = colors,
                 onClick = callbacks.onArtClick,
-                modifier = Modifier.size(if (isFullScreen) 64.dp else 44.dp)
+                modifier = Modifier.size(if (isFullScreen) 64.dp else metrics.artworkDp.dp)
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Box(modifier = Modifier.weight(1f)) {
-                TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = isFullScreen)
+                TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = isFullScreen, metrics = metrics)
             }
         }
 
@@ -871,11 +901,12 @@ private fun CassetteRetroDeck(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isFullScreen) 186.dp else 72.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .weight(1f)
+                .padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color.Black.copy(alpha = 0.44f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                .padding(horizontal = if (isFullScreen) 22.dp else 12.dp),
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                .padding(horizontal = if (isFullScreen) 22.dp else 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -887,26 +918,26 @@ private fun CassetteRetroDeck(
                     spinDegrees = spinDegrees,
                     tapeFillFraction = 1f - progress * 0.65f,
                     accentColor = Color(colors.accent),
-                    size = if (isFullScreen) 92.dp else 44.dp
+                    size = if (isFullScreen) 92.dp else metrics.reelDp.dp
                 )
 
                 // Tape bridge indicator
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = "TYPE II · CrO₂",
                         color = Color(colors.textSecondary),
-                        fontSize = if (isFullScreen) 11.sp else 9.sp,
+                        fontSize = if (isFullScreen) 11.sp else 8.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp
+                        letterSpacing = 0.8.sp
                     )
                     if (config.showProgressBar) {
-                        Spacer(Modifier.height(6.dp))
-                        DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = isFullScreen)
+                        Spacer(Modifier.height(4.dp))
+                        DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = isFullScreen, metrics = metrics)
                     }
                 }
 
@@ -914,13 +945,13 @@ private fun CassetteRetroDeck(
                     spinDegrees = spinDegrees,
                     tapeFillFraction = 0.35f + progress * 0.65f,
                     accentColor = Color(colors.accent),
-                    size = if (isFullScreen) 92.dp else 44.dp
+                    size = if (isFullScreen) 92.dp else metrics.reelDp.dp
                 )
             }
         }
 
         // Mechanical Deck Controls
-        DeckTransportRow(config, colors, playback, callbacks, isFullScreen = isFullScreen)
+        DeckTransportRow(config, colors, playback, callbacks, isFullScreen = isFullScreen, metrics = metrics)
     }
 }
 
@@ -930,7 +961,8 @@ private fun ModernArtworkDeck(
     colors: ResolvedWidgetColors,
     playback: DeckPlaybackUiState,
     callbacks: DeckCallbacks,
-    isFullScreen: Boolean
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     if (isFullScreen) {
         Column(
@@ -953,20 +985,20 @@ private fun ModernArtworkDeck(
             )
 
             Column(modifier = Modifier.fillMaxWidth()) {
-                TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = true)
+                TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = true, metrics = metrics)
                 if (config.showProgressBar) {
                     Spacer(Modifier.height(14.dp))
-                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = true)
+                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = true, metrics = metrics)
                 }
                 Spacer(Modifier.height(16.dp))
-                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = true)
+                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = true, metrics = metrics)
             }
         }
     } else {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+                .fillMaxSize()
+                .padding(horizontal = metrics.paddingH.dp, vertical = metrics.paddingV.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ArtworkBox(
@@ -974,19 +1006,22 @@ private fun ModernArtworkDeck(
                 cornerRadiusDp = config.artCornerRadiusDp,
                 colors = colors,
                 onClick = callbacks.onArtClick,
-                modifier = Modifier.size(96.dp)
+                modifier = Modifier.size(metrics.artworkDp.dp)
             )
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Box(modifier = Modifier.padding(end = if (config.showSourceButton) 36.dp else 0.dp)) {
-                    TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = false)
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(modifier = Modifier.padding(end = if (config.showSourceButton) (metrics.sourceBadgeDp + 4f).dp else 0.dp)) {
+                    TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = false, metrics = metrics)
                 }
                 if (config.showProgressBar) {
-                    Spacer(Modifier.height(8.dp))
-                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = false)
+                    Spacer(Modifier.height(6.dp))
+                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = false, metrics = metrics)
                 }
                 Spacer(Modifier.height(6.dp))
-                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = false)
+                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = false, metrics = metrics)
             }
         }
     }
@@ -998,12 +1033,12 @@ private fun AlbumPosterDeck(
     colors: ResolvedWidgetColors,
     playback: DeckPlaybackUiState,
     callbacks: DeckCallbacks,
-    isFullScreen: Boolean
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .then(if (isFullScreen) Modifier.fillMaxSize() else Modifier.height(210.dp))
+            .fillMaxSize()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1055,15 +1090,18 @@ private fun AlbumPosterDeck(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(if (isFullScreen) 24.dp else 14.dp)
+                .padding(
+                    horizontal = if (isFullScreen) 24.dp else metrics.paddingH.dp,
+                    vertical = if (isFullScreen) 24.dp else metrics.paddingV.dp
+                )
         ) {
-            TrackMetadataBlock(config, posterColors, playback, centered = false, isFullScreen = isFullScreen)
+            TrackMetadataBlock(config, posterColors, playback, centered = false, isFullScreen = isFullScreen, metrics = metrics)
             if (config.showProgressBar) {
-                Spacer(Modifier.height(if (isFullScreen) 14.dp else 8.dp))
-                DeckProgressBar(config, posterColors, playback, callbacks.onSeekTo, interactive = isFullScreen)
+                Spacer(Modifier.height(if (isFullScreen) 14.dp else 6.dp))
+                DeckProgressBar(config, posterColors, playback, callbacks.onSeekTo, interactive = isFullScreen, metrics = metrics)
             }
-            Spacer(Modifier.height(if (isFullScreen) 16.dp else 8.dp))
-            DeckTransportRow(config, posterColors, playback, callbacks, isFullScreen = isFullScreen)
+            Spacer(Modifier.height(if (isFullScreen) 16.dp else 6.dp))
+            DeckTransportRow(config, posterColors, playback, callbacks, isFullScreen = isFullScreen, metrics = metrics)
         }
     }
 }
@@ -1298,7 +1336,8 @@ private fun TrackMetadataBlock(
     colors: ResolvedWidgetColors,
     playback: DeckPlaybackUiState,
     centered: Boolean,
-    isFullScreen: Boolean
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     val fontFamily = config.fontStyle.toFontFamily()
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
@@ -1311,7 +1350,7 @@ private fun TrackMetadataBlock(
         Text(
             text = playback.title,
             color = Color(colors.textPrimary),
-            fontSize = ((if (isFullScreen) 23f else 15f) * config.textScale).sp,
+            fontSize = if (isFullScreen) (23f * config.textScale).sp else metrics.titleSp.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = fontFamily,
             textAlign = textAlign,
@@ -1322,7 +1361,7 @@ private fun TrackMetadataBlock(
             Text(
                 text = playback.artist,
                 color = Color(colors.textSecondary),
-                fontSize = ((if (isFullScreen) 15.5f else 12f) * config.textScale).sp,
+                fontSize = if (isFullScreen) (15.5f * config.textScale).sp else metrics.artistSp.sp,
                 fontFamily = fontFamily,
                 textAlign = textAlign,
                 maxLines = 1,
@@ -1333,7 +1372,7 @@ private fun TrackMetadataBlock(
             Text(
                 text = playback.album,
                 color = Color(colors.textSecondary).copy(alpha = 0.76f),
-                fontSize = ((if (isFullScreen) 13f else 10.5f) * config.textScale).sp,
+                fontSize = if (isFullScreen) (13f * config.textScale).sp else metrics.albumSp.sp,
                 fontFamily = fontFamily,
                 textAlign = textAlign,
                 maxLines = 1,
@@ -1349,7 +1388,8 @@ private fun DeckProgressBar(
     colors: ResolvedWidgetColors,
     playback: DeckPlaybackUiState,
     onSeekTo: (Long) -> Unit,
-    interactive: Boolean
+    interactive: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     val duration = playback.durationMs.coerceAtLeast(1L)
     val liveFraction = if (playback.durationMs > 0L) {
@@ -1385,17 +1425,18 @@ private fun DeckProgressBar(
                     .height(26.dp)
             )
         } else {
+            val barH = metrics.progressHeightDp.dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(barH)
                     .clip(CircleShape)
                     .background(Color(colors.progressTrack))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(displayFraction.coerceIn(0.01f, 1f))
-                        .height(5.dp)
+                        .height(barH)
                         .clip(CircleShape)
                         .background(Color(colors.accent))
                 )
@@ -1411,12 +1452,12 @@ private fun DeckProgressBar(
                 Text(
                     text = SourceResolver.formatDuration(displayPosMs),
                     color = Color(colors.textSecondary),
-                    fontSize = 11.sp
+                    fontSize = if (interactive) 11.sp else metrics.timeSp.sp
                 )
                 Text(
                     text = SourceResolver.formatDuration(playback.durationMs),
                     color = Color(colors.textSecondary),
-                    fontSize = 11.sp
+                    fontSize = if (interactive) 11.sp else metrics.timeSp.sp
                 )
             }
         }
@@ -1429,11 +1470,19 @@ private fun DeckTransportRow(
     colors: ResolvedWidgetColors,
     playback: DeckPlaybackUiState,
     callbacks: DeckCallbacks,
-    isFullScreen: Boolean
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
 ) {
     val iconColor = Color(colors.textPrimary)
     val accent = Color(colors.accent)
     val onAccent = Color(colors.onAccent)
+
+    val skipDp = if (isFullScreen) 52.dp else metrics.skipButtonDp.dp
+    val skipIconDp = if (isFullScreen) 32.dp else (metrics.skipButtonDp * 0.62f).dp
+    val playDp = if (isFullScreen) 66.dp else metrics.playButtonDp.dp
+    val playIconDp = if (isFullScreen) 36.dp else (metrics.playButtonDp * 0.58f).dp
+    val extraDp = if (isFullScreen) 44.dp else metrics.extraButtonDp.dp
+    val extraIconDp = if (isFullScreen) 24.dp else (metrics.extraButtonDp * 0.58f).dp
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1443,21 +1492,21 @@ private fun DeckTransportRow(
         if (config.showSkipButtons) {
             IconButton(
                 onClick = callbacks.onPrevious,
-                modifier = Modifier.size(if (isFullScreen) 52.dp else 36.dp)
+                modifier = Modifier.size(skipDp)
             ) {
                 Icon(
                     Icons.Rounded.SkipPrevious,
                     contentDescription = "Previous",
                     tint = iconColor,
-                    modifier = Modifier.size(if (isFullScreen) 32.dp else 22.dp)
+                    modifier = Modifier.size(skipIconDp)
                 )
             }
-            Spacer(Modifier.width(if (isFullScreen) 18.dp else 8.dp))
+            Spacer(Modifier.width(if (isFullScreen) 18.dp else 6.dp))
         }
 
         Box(
             modifier = Modifier
-                .size(if (isFullScreen) 66.dp else 42.dp)
+                .size(playDp)
                 .clip(CircleShape)
                 .background(accent)
                 .clickable(onClick = callbacks.onPlayPause),
@@ -1467,21 +1516,21 @@ private fun DeckTransportRow(
                 imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = "Play or Pause",
                 tint = onAccent,
-                modifier = Modifier.size(if (isFullScreen) 36.dp else 24.dp)
+                modifier = Modifier.size(playIconDp)
             )
         }
 
         if (config.showSkipButtons) {
-            Spacer(Modifier.width(if (isFullScreen) 18.dp else 8.dp))
+            Spacer(Modifier.width(if (isFullScreen) 18.dp else 6.dp))
             IconButton(
                 onClick = callbacks.onNext,
-                modifier = Modifier.size(if (isFullScreen) 52.dp else 36.dp)
+                modifier = Modifier.size(skipDp)
             ) {
                 Icon(
                     Icons.Rounded.SkipNext,
                     contentDescription = "Next",
                     tint = iconColor,
-                    modifier = Modifier.size(if (isFullScreen) 32.dp else 22.dp)
+                    modifier = Modifier.size(skipIconDp)
                 )
             }
         }
@@ -1497,13 +1546,13 @@ private fun DeckTransportRow(
             }
             IconButton(
                 onClick = callbacks.onExtraAction,
-                modifier = Modifier.size(if (isFullScreen) 44.dp else 32.dp)
+                modifier = Modifier.size(extraDp)
             ) {
                 Icon(
                     imageVector = extraIcon,
                     contentDescription = config.extraButtonAction.displayName,
                     tint = iconColor.copy(alpha = 0.85f),
-                    modifier = Modifier.size(if (isFullScreen) 24.dp else 18.dp)
+                    modifier = Modifier.size(extraIconDp)
                 )
             }
         }
@@ -1517,6 +1566,7 @@ fun TopRightSourceButton(
     isAutoMode: Boolean,
     colors: ResolvedWidgetColors,
     showLabelPill: Boolean,
+    badgeSizeDp: Dp = 30.dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1525,19 +1575,19 @@ fun TopRightSourceButton(
         packageName?.let { InstalledPlayersScanner.loadAppIconBitmap(context, it, 96) }
     }
     val accent = Color(colors.accent)
-    val ringColor = if (isAutoMode) Color.White.copy(alpha = 0.35f) else accent
+    val ringColor = if (isAutoMode) accent.copy(alpha = 0.85f) else accent
 
     Row(
         modifier = modifier
             .clip(CircleShape)
             .background(Color(colors.surfaceElevated).copy(alpha = 0.90f))
-            .border(if (isAutoMode) 1.dp else 1.8.dp, ringColor, CircleShape)
+            .border(if (isAutoMode) 1.2.dp else 1.8.dp, ringColor, CircleShape)
             .clickable(onClick = onClick)
             .padding(
-                start = if (showLabelPill) 10.dp else 3.dp,
-                end = 3.dp,
-                top = 3.dp,
-                bottom = 3.dp
+                start = if (showLabelPill) 10.dp else 2.dp,
+                end = 2.dp,
+                top = 2.dp,
+                bottom = 2.dp
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1564,11 +1614,11 @@ fun TopRightSourceButton(
             Spacer(Modifier.width(7.dp))
         }
 
-        Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(badgeSizeDp), contentAlignment = Alignment.Center) {
             if (isAutoMode) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(badgeSizeDp * 0.92f)
                         .clip(CircleShape)
                         .background(Color(colors.surfaceElevated)),
                     contentAlignment = Alignment.Center
@@ -1577,7 +1627,7 @@ fun TopRightSourceButton(
                         painter = painterResource(R.drawable.ic_auto_mode),
                         contentDescription = "Auto mode",
                         colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(colors.textPrimary)),
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(badgeSizeDp * 0.60f)
                     )
                 }
             } else if (appIcon != null && !appIcon.isRecycled) {
@@ -1585,13 +1635,13 @@ fun TopRightSourceButton(
                     bitmap = appIcon.asImageBitmap(),
                     contentDescription = appLabel ?: "Source App",
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(badgeSizeDp * 0.88f)
                         .clip(CircleShape)
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(badgeSizeDp * 0.88f)
                         .clip(CircleShape)
                         .background(accent.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center
@@ -1600,7 +1650,7 @@ fun TopRightSourceButton(
                         imageVector = Icons.Rounded.Lock,
                         contentDescription = "Pinned",
                         tint = accent,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(badgeSizeDp * 0.52f)
                     )
                 }
             }
@@ -1610,7 +1660,7 @@ fun TopRightSourceButton(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .size(10.dp)
+                        .size((badgeSizeDp * 0.34f).coerceAtLeast(8.dp))
                         .clip(CircleShape)
                         .background(accent)
                         .border(1.dp, Color.White, CircleShape)

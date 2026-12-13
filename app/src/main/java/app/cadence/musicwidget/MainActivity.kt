@@ -59,6 +59,7 @@ import app.cadence.musicwidget.ui.screens.CustomizeStudioScreen
 import app.cadence.musicwidget.ui.screens.NowPlayingScreen
 import app.cadence.musicwidget.ui.theme.CadenceAppTheme
 import app.cadence.musicwidget.widget.CadenceWidgetUpdater
+import app.cadence.musicwidget.widget.WidgetScaler
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -143,16 +144,19 @@ private fun CadenceRootApp(
     var hasNotificationAccess by remember {
         mutableStateOf(MediaStateRepository.isNotificationListenerEnabled(context))
     }
-    var placedWidgetIds by remember {
-        mutableStateOf(CadenceWidgetUpdater.getWidgetIds(context).toList())
+    var placedWidgetBounds by remember {
+        mutableStateOf(
+            CadenceWidgetUpdater.getWidgetIds(context).map { WidgetScaler.readWidgetBounds(context, it) }
+        )
     }
 
-    // Refresh permission & placed widgets whenever activity resumes
+    // Refresh permission & placed widget sizes whenever activity resumes
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasNotificationAccess = MediaStateRepository.isNotificationListenerEnabled(context)
-                placedWidgetIds = CadenceWidgetUpdater.getWidgetIds(context).toList()
+                placedWidgetBounds = CadenceWidgetUpdater.getWidgetIds(context)
+                    .map { WidgetScaler.readWidgetBounds(context, it) }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -350,7 +354,7 @@ private fun CadenceRootApp(
 
                     1 -> CustomizeStudioScreen(
                         selectedTargetWidgetId = selectedTargetWidgetId,
-                        placedWidgetIds = placedWidgetIds,
+                        placedWidgetBounds = placedWidgetBounds,
                         hasOverrideForSelected = settingsRepo.hasWidgetOverride(selectedTargetWidgetId),
                         config = studioConfig,
                         colors = resolvedColors,

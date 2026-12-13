@@ -143,4 +143,46 @@ class SourceResolverTest {
         val sideWheel = original.copy(style = WidgetStyle.IPOD_COMPACT)
         assertEquals(sideWheel, json.decodeFromString<WidgetConfig>(json.encodeToString(sideWheel)))
     }
+
+    @Test
+    fun compactIpodSideWheelNeverClipsVertically() {
+        val cfg = WidgetConfig(style = WidgetStyle.IPOD_COMPACT, autoScale = true)
+        val m = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(
+            style = WidgetStyle.IPOD_COMPACT,
+            widthDp = 360f,
+            heightDp = 104f,
+            config = cfg
+        )
+        assertTrue(
+            "Wheel + margins + padding must fit inside 104dp compact widget height",
+            m.wheelDp + m.wheelTopMarginDp + m.paddingV * 2f <= 104f
+        )
+    }
+
+    @Test
+    fun largeMinimalCardScalesUpSignificantlyOverCompactWidget() {
+        val cfg = WidgetConfig(style = WidgetStyle.MODERN_ARTWORK, autoScale = true)
+        val compact = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(
+            WidgetStyle.MODERN_ARTWORK, 360f, 104f, cfg
+        )
+        val large = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(
+            WidgetStyle.MODERN_ARTWORK, 360f, 228f, cfg
+        )
+        assertTrue(large.artworkDp > compact.artworkDp * 1.6f)
+        assertTrue(large.playButtonDp > compact.playButtonDp * 1.25f)
+        assertTrue(large.titleSp > compact.titleSp)
+    }
+
+    @Test
+    fun manualPerPartScalesApplyIndependentlyWhenAutoScaleIsOff() {
+        val base = WidgetConfig(style = WidgetStyle.VINYL_SIDE, autoScale = false)
+        val tweaked = base.copy(artworkScale = 1.4f, textScale = 1.3f, controlsScale = 1.35f, elementScale = 1.5f)
+        val mBase = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(WidgetStyle.VINYL_SIDE, 340f, 140f, base)
+        val mTweaked = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(WidgetStyle.VINYL_SIDE, 340f, 140f, tweaked)
+
+        assertTrue(mTweaked.artworkDp > mBase.artworkDp * 1.3f)
+        assertTrue(mTweaked.titleSp > mBase.titleSp * 1.2f)
+        assertTrue(mTweaked.playButtonDp > mBase.playButtonDp * 1.25f)
+        assertTrue(mTweaked.vinylDiscDp > mBase.vinylDiscDp * 1.35f)
+    }
 }

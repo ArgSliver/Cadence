@@ -33,8 +33,8 @@ object WidgetBitmapFactory {
         config: WidgetConfig,
         colors: ResolvedWidgetColors
     ): Bitmap {
-        val w = widthPx.coerceIn(160, 720)
-        val h = heightPx.coerceIn(120, 720)
+        val w = widthPx.coerceIn(160, 960)
+        val h = heightPx.coerceIn(120, 960)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val radius = dp(context, config.cornerRadiusDp.toFloat()).coerceAtMost(minOf(w, h) / 2f)
@@ -175,7 +175,7 @@ object WidgetBitmapFactory {
         accentColor: Int,
         surfaceColor: Int
     ): Bitmap {
-        val size = sizePx.coerceIn(72, 360)
+        val size = sizePx.coerceIn(72, 512)
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val radius = dp(context, cornerRadiusDp.toFloat()).coerceAtMost(size / 2f)
