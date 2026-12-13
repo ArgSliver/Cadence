@@ -161,7 +161,9 @@ fun CadencePlayerDeck(
             .background(
                 if (config.style == WidgetStyle.IPOD_CLASSIC ||
                     config.style == WidgetStyle.IPOD_COMPACT ||
-                    config.style == WidgetStyle.CASSETTE_RETRO
+                    config.style == WidgetStyle.CASSETTE_RETRO ||
+                    config.style == WidgetStyle.CASSETTE_SIDE ||
+                    config.style == WidgetStyle.CASSETTE_CENTER
                 ) {
                     Brush.verticalGradient(
                         listOf(
@@ -194,6 +196,12 @@ fun CadencePlayerDeck(
                 config, colors, playback, callbacks, isFullScreen, metrics
             )
             WidgetStyle.CASSETTE_RETRO -> CassetteRetroDeck(
+                config, colors, playback, callbacks, spinDegrees, isFullScreen, metrics
+            )
+            WidgetStyle.CASSETTE_SIDE -> CassetteSideDeck(
+                config, colors, playback, callbacks, spinDegrees, isFullScreen, metrics
+            )
+            WidgetStyle.CASSETTE_CENTER -> CassetteCenterDeck(
                 config, colors, playback, callbacks, spinDegrees, isFullScreen, metrics
             )
             WidgetStyle.MODERN_ARTWORK -> ModernArtworkDeck(
@@ -1015,6 +1023,253 @@ private fun CassetteRetroDeck(
 
         // Mechanical Deck Controls
         DeckTransportRow(config, colors, playback, callbacks, isFullScreen = isFullScreen, metrics = metrics)
+    }
+}
+
+@Composable
+private fun CassetteSideDeck(
+    config: WidgetConfig,
+    colors: ResolvedWidgetColors,
+    playback: DeckPlaybackUiState,
+    callbacks: DeckCallbacks,
+    spinDegrees: Float,
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
+) {
+    val progress = if (playback.durationMs > 0L) {
+        (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0.35f
+
+    if (isFullScreen) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(22.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(24.dp))
+
+            // Hero Side-by-Side Cassette Module on Left + Big Cover Art on Right
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(230.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black.copy(alpha = 0.44f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    ArtworkBox(
+                        albumArt = playback.albumArt,
+                        cornerRadiusDp = minOf(config.artCornerRadiusDp, 12),
+                        colors = colors,
+                        onClick = callbacks.onArtClick,
+                        modifier = Modifier.size(104.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CassetteReel(
+                            spinDegrees = spinDegrees,
+                            tapeFillFraction = 1f - progress * 0.65f,
+                            accentColor = Color(colors.accent),
+                            size = 64.dp
+                        )
+                        Text(
+                            text = "C-90",
+                            color = Color(colors.textSecondary),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        CassetteReel(
+                            spinDegrees = spinDegrees,
+                            tapeFillFraction = 0.35f + progress * 0.65f,
+                            accentColor = Color(colors.accent),
+                            size = 64.dp
+                        )
+                    }
+                }
+            }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = true, metrics = metrics)
+                if (config.showProgressBar) {
+                    Spacer(Modifier.height(14.dp))
+                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = true, metrics = metrics)
+                }
+                Spacer(Modifier.height(16.dp))
+                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = true, metrics = metrics)
+            }
+        }
+    } else {
+        // Widget Preview matching widget_cassette_side.xml
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = metrics.paddingH.dp, vertical = metrics.paddingV.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(metrics.cassetteSideWidthDp.dp)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                    .padding(5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ArtworkBox(
+                    albumArt = playback.albumArt,
+                    cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
+                    colors = colors,
+                    onClick = callbacks.onArtClick,
+                    modifier = Modifier.size(metrics.artworkDp.dp)
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CassetteReel(
+                        spinDegrees = spinDegrees,
+                        tapeFillFraction = 1f - progress * 0.65f,
+                        accentColor = Color(colors.accent),
+                        size = metrics.reelDp.dp
+                    )
+                    Text(
+                        text = "C-90",
+                        color = Color(colors.textSecondary),
+                        fontSize = (metrics.timeSp * 0.85f).sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    CassetteReel(
+                        spinDegrees = spinDegrees,
+                        tapeFillFraction = 0.35f + progress * 0.65f,
+                        accentColor = Color(colors.accent),
+                        size = metrics.reelDp.dp
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(modifier = Modifier.padding(end = if (config.showSourceButton) (metrics.sourceBadgeDp + 4f).dp else 0.dp)) {
+                    TrackMetadataBlock(config, colors, playback, centered = false, isFullScreen = false, metrics = metrics)
+                }
+                if (config.showProgressBar) {
+                    Spacer(Modifier.height(5.dp))
+                    DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = false, metrics = metrics)
+                }
+                Spacer(Modifier.height(4.dp))
+                DeckTransportRow(config, colors, playback, callbacks, isFullScreen = false, metrics = metrics)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CassetteCenterDeck(
+    config: WidgetConfig,
+    colors: ResolvedWidgetColors,
+    playback: DeckPlaybackUiState,
+    callbacks: DeckCallbacks,
+    spinDegrees: Float,
+    isFullScreen: Boolean,
+    metrics: ComputedWidgetMetrics
+) {
+    val progress = if (playback.durationMs > 0L) {
+        (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0.35f
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                horizontal = if (isFullScreen) 22.dp else metrics.paddingH.dp,
+                vertical = if (isFullScreen) 24.dp else metrics.paddingV.dp
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        if (isFullScreen) Spacer(Modifier.height(24.dp))
+
+        // Top Metadata Strip
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (config.showSourceButton && !isFullScreen) (metrics.sourceBadgeDp + 4f).dp else 0.dp)
+        ) {
+            TrackMetadataBlock(config, colors, playback, centered = true, isFullScreen = isFullScreen, metrics = metrics)
+        }
+
+        // Center Cassette Window: [Left Spinning Reel]  [Center Album Cover]  [Right Spinning Reel]
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(vertical = if (isFullScreen) 18.dp else 4.dp)
+                .clip(RoundedCornerShape(if (isFullScreen) 20.dp else 12.dp))
+                .background(Color.Black.copy(alpha = 0.44f))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(if (isFullScreen) 20.dp else 12.dp))
+                .padding(horizontal = if (isFullScreen) 16.dp else 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                CassetteReel(
+                    spinDegrees = spinDegrees,
+                    tapeFillFraction = 1f - progress * 0.65f,
+                    accentColor = Color(colors.accent),
+                    size = if (isFullScreen) 82.dp else metrics.reelDp.dp
+                )
+
+                ArtworkBox(
+                    albumArt = playback.albumArt,
+                    cornerRadiusDp = config.artCornerRadiusDp,
+                    colors = colors,
+                    onClick = callbacks.onArtClick,
+                    modifier = Modifier.size(if (isFullScreen) 156.dp else metrics.artworkDp.dp)
+                )
+
+                CassetteReel(
+                    spinDegrees = spinDegrees,
+                    tapeFillFraction = 0.35f + progress * 0.65f,
+                    accentColor = Color(colors.accent),
+                    size = if (isFullScreen) 82.dp else metrics.reelDp.dp
+                )
+            }
+        }
+
+        // Bottom Progress Bar + Mechanical Deck Controls
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (config.showProgressBar) {
+                DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = isFullScreen, metrics = metrics)
+                Spacer(Modifier.height(if (isFullScreen) 14.dp else 4.dp))
+            }
+            DeckTransportRow(config, colors, playback, callbacks, isFullScreen = isFullScreen, metrics = metrics)
+        }
     }
 }
 

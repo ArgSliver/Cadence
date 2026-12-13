@@ -142,6 +142,12 @@ class SourceResolverTest {
 
         val sideWheel = original.copy(style = WidgetStyle.IPOD_COMPACT)
         assertEquals(sideWheel, json.decodeFromString<WidgetConfig>(json.encodeToString(sideWheel)))
+
+        val cassetteSide = original.copy(style = WidgetStyle.CASSETTE_SIDE)
+        assertEquals(cassetteSide, json.decodeFromString<WidgetConfig>(json.encodeToString(cassetteSide)))
+
+        val cassetteCenter = original.copy(style = WidgetStyle.CASSETTE_CENTER)
+        assertEquals(cassetteCenter, json.decodeFromString<WidgetConfig>(json.encodeToString(cassetteCenter)))
     }
 
     @Test
@@ -200,5 +206,40 @@ class SourceResolverTest {
         assertTrue("Hero art should fill tall 6x5 card generously", m.artworkDp >= 165f)
         val scaledPreview = m.scaledBy(260f / 389f)
         assertEquals(m.artworkDp * (260f / 389f), scaledPreview.artworkDp, 0.01f)
+    }
+
+    @Test
+    fun cassetteSideAndCenterArtScaleCleanlyOnCompactAndLargeWidgets() {
+        val sideCfg = WidgetConfig(style = WidgetStyle.CASSETTE_SIDE, autoScale = true)
+        val sideCompact = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(
+            WidgetStyle.CASSETTE_SIDE, 389f, 120f, sideCfg
+        )
+        val sideLarge = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(
+            WidgetStyle.CASSETTE_SIDE, 389f, 359f, sideCfg
+        )
+        assertTrue(sideCompact.cassetteSideWidthDp > 0f)
+        assertTrue(sideCompact.cassetteSideWidthDp < 389f * 0.5f)
+        assertTrue(sideCompact.reelDp > 0f)
+        assertTrue(sideLarge.cassetteSideWidthDp >= sideCompact.cassetteSideWidthDp)
+        assertTrue(sideLarge.artworkDp > sideCompact.artworkDp)
+
+        val centerCfg = WidgetConfig(style = WidgetStyle.CASSETTE_CENTER, autoScale = true)
+        val centerCompact = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(
+            WidgetStyle.CASSETTE_CENTER, 389f, 120f, centerCfg
+        )
+        val centerLarge = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(
+            WidgetStyle.CASSETTE_CENTER, 389f, 359f, centerCfg
+        )
+        assertTrue(centerCompact.artworkDp > 0f && centerCompact.reelDp > 0f)
+        assertTrue(
+            "Center art + 2 reels must fit comfortably inside widget width",
+            centerCompact.artworkDp + centerCompact.reelDp * 2f + centerCompact.paddingH * 2f < 389f
+        )
+        assertTrue(
+            "Large center art + 2 reels must fit inside widget width",
+            centerLarge.artworkDp + centerLarge.reelDp * 2f + centerLarge.paddingH * 2f < 389f
+        )
+        assertTrue(centerLarge.artworkDp > centerCompact.artworkDp * 1.5f)
+        assertTrue(centerLarge.reelDp > centerCompact.reelDp)
     }
 }

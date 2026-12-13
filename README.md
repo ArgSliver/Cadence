@@ -19,12 +19,14 @@ Cadence is a 100% offline, battery-optimized, open-source (MIT) Android music di
 ## Why Cadence?
 - **Zero Internet Permission**: Provably offline (`AndroidManifest.xml` does not request `INTERNET` or `ACCESS_NETWORK_STATE`).
 - **Battery Optimized**: `updatePeriodMillis="0"`, pure event-driven `MediaSessionManager` callbacks, instant sleep on pause or `ACTION_SCREEN_OFF`, zero-CPU-wakeup native launcher `<rotate>` spin animations, and lightweight `partiallyUpdateAppWidget()` progress updates (zero repeated album-art bitmap IPC transfers).
-- **7 Widget & Full-Screen Deck Styles**:
+- **9 Widget & Full-Screen Deck Styles**:
   - **Vinyl Side Deck** — Album cover sleeve paired with a spinning grooved vinyl record & dynamic tonearm.
   - **Vinyl Center** — Centered spinning turntable platter with circular album label & tonearm.
   - **iPod Classic** — Anodized body (8 hardware finishes), recessed LCD screen, progress bar & tactile clickable wheel.
   - **iPod Side Wheel** — Compact horizontal iPod with the LCD display on the left and the circular click wheel on the right for shorter widgets.
   - **Cassette Deck** — Retro tape shell with dual spinning reels & mechanical deck keys.
+  - **Cassette Side Deck** — Compact horizontal cassette deck on the left with dual spinning reels & cover art paired with track info and mechanical controls on the right.
+  - **Cassette Center Art** — Centered album cover framed by spinning left and right cassette reels, with mechanical deck transport controls docked underneath.
   - **Minimal Card** — Clean album artwork card with progress bar, timestamps & controls.
   - **Full-Bleed Poster** — Edge-to-edge album cover with readability scrim & floating transport controls.
 - **Top-Right Source Switcher (Auto vs. Locked App)**:

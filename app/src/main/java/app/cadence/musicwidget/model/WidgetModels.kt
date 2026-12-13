@@ -12,6 +12,8 @@ enum class WidgetStyle(
     IPOD_CLASSIC("iPod Classic", "Anodized retro shell, LCD display & tactile click wheel"),
     IPOD_COMPACT("iPod Side Wheel", "Compact horizontal iPod with LCD on left & thumb wheel on right"),
     CASSETTE_RETRO("Cassette Deck", "Classic tape shell with dual reels & mechanical keys"),
+    CASSETTE_SIDE("Cassette Side Deck", "Retro cassette window on the left with controls on the right"),
+    CASSETTE_CENTER("Cassette Center Art", "Spinning tape reels flanking the album cover in the middle"),
     MODERN_ARTWORK("Minimal Card", "Clean album artwork card with progress & controls"),
     ALBUM_POSTER("Full-Bleed Poster", "Edge-to-edge album cover with floating transport controls")
 }

@@ -179,12 +179,16 @@ object CadenceWidgetUpdater {
                 )
             }
 
-            WidgetStyle.CASSETTE_RETRO -> {
+            WidgetStyle.CASSETTE_RETRO, WidgetStyle.CASSETTE_SIDE, WidgetStyle.CASSETTE_CENTER -> {
                 val artBmp = WidgetBitmapFactory.createRoundedArtworkBitmap(
                     context = context,
                     source = albumArt,
                     sizePx = artRenderPx,
-                    cornerRadiusDp = minOf(config.artCornerRadiusDp, 10),
+                    cornerRadiusDp = if (config.style == WidgetStyle.CASSETTE_CENTER) {
+                        config.artCornerRadiusDp
+                    } else {
+                        minOf(config.artCornerRadiusDp, 10)
+                    },
                     accentColor = colors.accent,
                     surfaceColor = colors.surface
                 )
@@ -546,6 +550,8 @@ object CadenceWidgetUpdater {
         WidgetStyle.IPOD_CLASSIC -> R.layout.widget_ipod_classic
         WidgetStyle.IPOD_COMPACT -> R.layout.widget_ipod_compact
         WidgetStyle.CASSETTE_RETRO -> R.layout.widget_cassette_retro
+        WidgetStyle.CASSETTE_SIDE -> R.layout.widget_cassette_side
+        WidgetStyle.CASSETTE_CENTER -> R.layout.widget_cassette_center
         WidgetStyle.MODERN_ARTWORK -> if (isTall) R.layout.widget_modern_artwork_tall else R.layout.widget_modern_artwork
         WidgetStyle.ALBUM_POSTER -> R.layout.widget_album_poster
     }
@@ -619,13 +625,24 @@ object CadenceWidgetUpdater {
                 sizeDp(R.id.btn_extra, m.extraButtonDp)
             }
 
-            WidgetStyle.CASSETTE_RETRO -> {
+            WidgetStyle.CASSETTE_RETRO, WidgetStyle.CASSETTE_CENTER -> {
                 sizeDp(R.id.art_primary, m.artworkDp)
                 sizeDp(R.id.reel_left_container, m.reelDp)
                 sizeDp(R.id.reel_right_container, m.reelDp)
-                sizeDp(R.id.btn_play_pause, m.playButtonDp, (m.playButtonDp * 0.86f).coerceAtLeast(26f))
-                sizeDp(R.id.btn_prev, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(24f))
-                sizeDp(R.id.btn_next, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(24f))
+                sizeDp(R.id.btn_play_pause, m.playButtonDp, (m.playButtonDp * 0.86f).coerceAtLeast(24f))
+                sizeDp(R.id.btn_prev, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(22f))
+                sizeDp(R.id.btn_next, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(22f))
+                sizeDp(R.id.btn_extra, m.extraButtonDp)
+            }
+
+            WidgetStyle.CASSETTE_SIDE -> {
+                rv.setViewLayoutWidth(R.id.cassette_side_shell, m.cassetteSideWidthDp, TypedValue.COMPLEX_UNIT_DIP)
+                sizeDp(R.id.art_primary, m.artworkDp)
+                sizeDp(R.id.reel_left_container, m.reelDp)
+                sizeDp(R.id.reel_right_container, m.reelDp)
+                sizeDp(R.id.btn_play_pause, m.playButtonDp, (m.playButtonDp * 0.86f).coerceAtLeast(24f))
+                sizeDp(R.id.btn_prev, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(22f))
+                sizeDp(R.id.btn_next, m.skipButtonDp, (m.skipButtonDp * 0.88f).coerceAtLeast(22f))
                 sizeDp(R.id.btn_extra, m.extraButtonDp)
             }
 

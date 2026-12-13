@@ -60,6 +60,7 @@ data class ComputedWidgetMetrics(
     val wheelButtonDp: Float,
     val wheelMenuSp: Float,
     val reelDp: Float,
+    val cassetteSideWidthDp: Float = 0f,
     val playButtonDp: Float,
     val skipButtonDp: Float,
     val extraButtonDp: Float,
@@ -91,6 +92,7 @@ data class ComputedWidgetMetrics(
             wheelButtonDp = wheelButtonDp * f,
             wheelMenuSp = wheelMenuSp * f,
             reelDp = reelDp * f,
+            cassetteSideWidthDp = cassetteSideWidthDp * f,
             playButtonDp = playButtonDp * f,
             skipButtonDp = skipButtonDp * f,
             extraButtonDp = extraButtonDp * f,
@@ -534,6 +536,96 @@ object WidgetScaler {
                     albumSp = albumSp,
                     timeSp = timeSp,
                     progressHeightDp = progressHeight
+                )
+            }
+
+            WidgetStyle.CASSETTE_SIDE -> {
+                // Retro cassette module on the left side, track info + progress + controls on the right
+                val sideRatio = if (h >= 200f) 0.43f else 0.39f
+                val sideWBase = if (auto) (innerW * sideRatio).coerceIn(106f, 184f) else 138f
+                val sideW = (sideWBase * (0.65f + 0.35f * elemUser)).coerceIn(96f, innerW * 0.48f)
+                val artBase = if (auto) min(innerH * 0.44f, sideW * 0.54f).coerceIn(32f, 92f) else 44f
+                val art = (artBase * artUser).coerceIn(26f, min(innerH * 0.56f, sideW * 0.78f))
+                val reelBase = if (auto) min(innerH * 0.32f, (sideW - 34f) * 0.46f).coerceIn(24f, 54f) else 34f
+                val reel = (reelBase * elemUser).coerceIn(22f, min(innerH * 0.42f, (sideW - 24f) * 0.50f))
+                val rightColW = (innerW - sideW - 12f).coerceAtLeast(110f)
+                val (play, skip, extra) = fitTransportRow(rightColW, desiredBasePlay)
+
+                ComputedWidgetMetrics(
+                    isTallLayout = false,
+                    paddingH = padH,
+                    paddingV = padV,
+                    artworkDp = art,
+                    vinylDiscDp = 0f,
+                    vinylStageWidthDp = 0f,
+                    vinylStageHeightDp = 0f,
+                    vinylLabelDp = 0f,
+                    tonearmWidthDp = 0f,
+                    tonearmHeightDp = 0f,
+                    wheelDp = 0f,
+                    wheelTopMarginDp = 0f,
+                    wheelCenterDp = 0f,
+                    wheelButtonDp = 0f,
+                    wheelMenuSp = 0f,
+                    reelDp = reel,
+                    cassetteSideWidthDp = sideW,
+                    playButtonDp = play,
+                    skipButtonDp = skip,
+                    extraButtonDp = extra,
+                    sourceBadgeDp = sourceBadge,
+                    titleSp = titleSp,
+                    artistSp = artistSp,
+                    albumSp = albumSp,
+                    timeSp = timeSp,
+                    progressHeightDp = progressHeight
+                )
+            }
+
+            WidgetStyle.CASSETTE_CENTER -> {
+                // Center album cover photo flanked by spinning tape reels on left & right, controls cleanly below
+                val isCompactHeight = h < 155f
+                val reservedVertical = if (isCompactHeight) 62f else 124f
+                val maxMiddleH = (innerH - reservedVertical).coerceAtLeast(38f)
+
+                val baseArt = if (auto) min(maxMiddleH, innerW * 0.44f).coerceIn(38f, 168f) else 84f
+                val art = (baseArt * artUser).let {
+                    if (auto) it.coerceIn(34f, min(maxMiddleH * 1.06f, innerW * 0.54f))
+                    else it.coerceIn(34f, 210f)
+                }
+
+                val maxReelByWidth = ((innerW - art - 32f) / 2f).coerceAtLeast(24f)
+                val baseReel = if (auto) min(art * 0.56f, maxReelByWidth).coerceIn(26f, 78f) else 44f
+                val reel = (baseReel * elemUser).coerceIn(22f, min(maxReelByWidth, 96f))
+
+                val desiredPlay = if (isCompactHeight) min(desiredBasePlay, 30f * ctrlUser) else desiredBasePlay
+                val (play, skip, extra) = fitTransportRow(innerW, desiredPlay)
+
+                ComputedWidgetMetrics(
+                    isTallLayout = !isCompactHeight,
+                    paddingH = padH,
+                    paddingV = if (isCompactHeight) padV.coerceAtMost(5f) else padV,
+                    artworkDp = art,
+                    vinylDiscDp = 0f,
+                    vinylStageWidthDp = 0f,
+                    vinylStageHeightDp = 0f,
+                    vinylLabelDp = 0f,
+                    tonearmWidthDp = 0f,
+                    tonearmHeightDp = 0f,
+                    wheelDp = 0f,
+                    wheelTopMarginDp = 0f,
+                    wheelCenterDp = 0f,
+                    wheelButtonDp = 0f,
+                    wheelMenuSp = 0f,
+                    reelDp = reel,
+                    playButtonDp = play,
+                    skipButtonDp = skip,
+                    extraButtonDp = extra,
+                    sourceBadgeDp = if (isCompactHeight) sourceBadge.coerceAtMost(26f) else sourceBadge,
+                    titleSp = if (isCompactHeight) (11.5f * txtUser).coerceIn(9f, 16f) else (titleSp * 1.04f).coerceIn(11f, 24f),
+                    artistSp = if (isCompactHeight) (9.5f * txtUser).coerceIn(7.5f, 14f) else artistSp,
+                    albumSp = albumSp,
+                    timeSp = if (isCompactHeight) (8f * txtUser).coerceIn(7f, 11f) else timeSp,
+                    progressHeightDp = if (isCompactHeight) 3.5f else progressHeight
                 )
             }
 

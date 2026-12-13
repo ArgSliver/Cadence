@@ -41,7 +41,11 @@ object WidgetBitmapFactory {
         val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
 
         val baseColor = when (config.style) {
-            WidgetStyle.IPOD_CLASSIC, WidgetStyle.IPOD_COMPACT, WidgetStyle.CASSETTE_RETRO -> colors.shellColor
+            WidgetStyle.IPOD_CLASSIC,
+            WidgetStyle.IPOD_COMPACT,
+            WidgetStyle.CASSETTE_RETRO,
+            WidgetStyle.CASSETTE_SIDE,
+            WidgetStyle.CASSETTE_CENTER -> colors.shellColor
             else -> colors.surface
         }
 
@@ -53,13 +57,25 @@ object WidgetBitmapFactory {
         canvas.drawRoundRect(rect, radius, radius, bgPaint)
 
         // Subtle style-specific craftsmanship details
-        if (config.style == WidgetStyle.CASSETTE_RETRO) {
-            // Recessed dark tape window across middle
-            val winRect = RectF(w * 0.08f, h * 0.34f, w * 0.92f, h * 0.72f)
-            val winPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorUtils.setAlphaComponent(Color.BLACK, 120)
+        if (config.style == WidgetStyle.CASSETTE_RETRO ||
+            config.style == WidgetStyle.CASSETTE_SIDE ||
+            config.style == WidgetStyle.CASSETTE_CENTER
+        ) {
+            if (config.style == WidgetStyle.CASSETTE_RETRO) {
+                // Recessed dark tape window across middle
+                val winRect = RectF(w * 0.08f, h * 0.34f, w * 0.92f, h * 0.72f)
+                val winPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = ColorUtils.setAlphaComponent(Color.BLACK, 120)
+                }
+                canvas.drawRoundRect(winRect, dp(context, 10f), dp(context, 10f), winPaint)
+            } else if (config.style == WidgetStyle.CASSETTE_CENTER) {
+                // Wide recessed cassette window framing [Left Reel] [Center Photo] [Right Reel]
+                val winRect = RectF(w * 0.06f, h * 0.24f, w * 0.94f, h * 0.72f)
+                val winPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = ColorUtils.setAlphaComponent(Color.BLACK, 118)
+                }
+                canvas.drawRoundRect(winRect, dp(context, 14f), dp(context, 14f), winPaint)
             }
-            canvas.drawRoundRect(winRect, dp(context, 10f), dp(context, 10f), winPaint)
 
             // Four tiny retro corner screws
             val screwPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
