@@ -236,6 +236,11 @@ class MediaStateRepository private constructor(private val appContext: Context) 
         controller.transportControls.seekTo(nextPos)
     }
 
+    fun getSessionActivity(packageName: String?): android.app.PendingIntent? {
+        if (packageName.isNullOrBlank()) return null
+        return liveControllers[packageName]?.sessionActivity
+    }
+
     fun launchApp(packageName: String?) {
         if (packageName.isNullOrBlank()) return
         // Prefer the active sessionActivity PendingIntent if available

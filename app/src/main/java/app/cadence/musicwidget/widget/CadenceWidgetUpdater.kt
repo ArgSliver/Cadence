@@ -17,12 +17,14 @@ import app.cadence.musicwidget.R
 import app.cadence.musicwidget.data.SettingsRepository
 import app.cadence.musicwidget.media.MediaStateRepository
 import app.cadence.musicwidget.media.SourceResolver
+import app.cadence.musicwidget.model.ArtworkTapAction
 import app.cadence.musicwidget.model.ExtraButtonAction
 import app.cadence.musicwidget.model.SourceButtonAction
 import app.cadence.musicwidget.model.WidgetConfig
 import app.cadence.musicwidget.model.WidgetStyle
 import app.cadence.musicwidget.theme.ResolvedWidgetColors
 import app.cadence.musicwidget.theme.ThemeEngine
+import app.cadence.musicwidget.ui.SourcePickerActivity
 
 object CadenceWidgetUpdater {
 
@@ -176,7 +178,7 @@ object CadenceWidgetUpdater {
                 rv.setTextColor(R.id.ipod_btn_menu, colors.wheelIconTint)
                 rv.setOnClickPendingIntent(
                     R.id.ipod_btn_menu,
-                    actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_OPEN_APP, 101)
+                    openCadencePendingIntent(context, appWidgetId, 101)
                 )
             }
 
@@ -322,14 +324,32 @@ object CadenceWidgetUpdater {
             actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_NEXT, 12)
         )
 
-        // Extra customizable button (or iPod center select button)
-        configureExtraButton(context, rv, appWidgetId, config, iconTint)
+        val effectiveOpenPkg = target.effectivePackageName
+            ?: mediaRepo.activeSessions.value.values
+                .sortedByDescending { if (it.isPlaying) Long.MAX_VALUE else it.lastUpdatedWallMs }
+                .firstOrNull()?.packageName
 
-        // Artwork tap action
-        rv.setOnClickPendingIntent(
-            R.id.art_primary,
-            actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_ART_TAP, 20)
+        val openMusicAppPi = openMusicAppPendingIntent(
+            context = context,
+            mediaRepo = mediaRepo,
+            appWidgetId = appWidgetId,
+            targetPackageName = effectiveOpenPkg,
+            codeOffset = 40
         )
+
+        // Extra customizable button (or iPod center select button)
+        configureExtraButton(context, rv, appWidgetId, config, iconTint, openMusicAppPi)
+
+        // Artwork tap action (uses direct PendingIntent.getActivity when launching an app!)
+        val artPendingIntent = when (config.artworkTapAction) {
+            ArtworkTapAction.OPEN_SOURCE_APP -> openMusicAppPi
+            ArtworkTapAction.OPEN_CADENCE_FULLSCREEN -> openCadencePendingIntent(context, appWidgetId, 21)
+            ArtworkTapAction.TOGGLE_PLAY_PAUSE ->
+                actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_PLAY_PAUSE, 22)
+            ArtworkTapAction.CYCLE_STYLE ->
+                actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_CYCLE_STYLE, 23)
+        }
+        rv.setOnClickPendingIntent(R.id.art_primary, artPendingIntent)
 
         // 6. Top-Right Source App Switcher Button (Auto vs Specific App Logo!)
         if (config.showSourceButton) {
@@ -342,28 +362,24 @@ object CadenceWidgetUpdater {
             )
             rv.setImageViewBitmap(R.id.btn_source, badgeBmp)
 
-            val sourceAction = when (config.sourceButtonAction) {
-                SourceButtonAction.CYCLE_APPS -> CadenceWidgetProvider.ACTION_CYCLE_SOURCE
-                SourceButtonAction.OPEN_PICKER -> CadenceWidgetProvider.ACTION_OPEN_PICKER
+            val sourcePendingIntent = when (config.sourceButtonAction) {
+                SourceButtonAction.CYCLE_APPS ->
+                    actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_CYCLE_SOURCE, 30)
+                SourceButtonAction.OPEN_PICKER ->
+                    openSourcePickerPendingIntent(context, appWidgetId, 31)
             }
-            rv.setOnClickPendingIntent(
-                R.id.btn_source,
-                actionPendingIntent(context, appWidgetId, sourceAction, 30)
-            )
+            rv.setOnClickPendingIntent(R.id.btn_source, sourcePendingIntent)
         } else {
             rv.setViewVisibility(R.id.btn_source, View.GONE)
         }
 
-        // Tapping anywhere on the widget body (background, title, artist) opens the currently playing/open music app
-        val openCurrentAppPi = actionPendingIntent(
-            context,
-            appWidgetId,
-            CadenceWidgetProvider.ACTION_OPEN_CURRENT_APP,
-            40
-        )
-        rv.setOnClickPendingIntent(R.id.widget_root, openCurrentAppPi)
-        rv.setOnClickPendingIntent(R.id.text_title, openCurrentAppPi)
-        rv.setOnClickPendingIntent(R.id.text_artist, openCurrentAppPi)
+        // Tapping anywhere on the widget body (root, background, title, artist, album) directly launches
+        // the currently playing/showing music app using PendingIntent.getActivity (BAL-safe on Android 14-16!)
+        rv.setOnClickPendingIntent(R.id.widget_root, openMusicAppPi)
+        rv.setOnClickPendingIntent(R.id.widget_bg, openMusicAppPi)
+        rv.setOnClickPendingIntent(R.id.text_title, openMusicAppPi)
+        rv.setOnClickPendingIntent(R.id.text_artist, openMusicAppPi)
+        rv.setOnClickPendingIntent(R.id.text_album, openMusicAppPi)
 
         manager.updateAppWidget(appWidgetId, rv)
         mediaRepo.recordFullRender()
@@ -415,19 +431,24 @@ object CadenceWidgetUpdater {
         rv: RemoteViews,
         appWidgetId: Int,
         config: WidgetConfig,
-        iconTint: Int
+        iconTint: Int,
+        openMusicAppPi: PendingIntent
     ) {
         if (config.style == WidgetStyle.IPOD_CLASSIC) {
             // Center tactile wheel button always stays active (Play/Pause or chosen Extra Action)
-            val action = when (config.extraButtonAction) {
-                ExtraButtonAction.NONE -> CadenceWidgetProvider.ACTION_PLAY_PAUSE
-                ExtraButtonAction.SEEK_BACK_10 -> CadenceWidgetProvider.ACTION_SEEK_BACK
-                ExtraButtonAction.SEEK_FORWARD_10 -> CadenceWidgetProvider.ACTION_SEEK_FORWARD
-                ExtraButtonAction.OPEN_SOURCE_APP -> CadenceWidgetProvider.ACTION_ART_TAP
-                ExtraButtonAction.CYCLE_STYLE -> CadenceWidgetProvider.ACTION_CYCLE_STYLE
-                ExtraButtonAction.OPEN_CADENCE -> CadenceWidgetProvider.ACTION_OPEN_APP
+            val pi = when (config.extraButtonAction) {
+                ExtraButtonAction.NONE ->
+                    actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_PLAY_PAUSE, 15)
+                ExtraButtonAction.SEEK_BACK_10 ->
+                    actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_SEEK_BACK, 15)
+                ExtraButtonAction.SEEK_FORWARD_10 ->
+                    actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_SEEK_FORWARD, 15)
+                ExtraButtonAction.OPEN_SOURCE_APP -> openMusicAppPi
+                ExtraButtonAction.CYCLE_STYLE ->
+                    actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_CYCLE_STYLE, 15)
+                ExtraButtonAction.OPEN_CADENCE -> openCadencePendingIntent(context, appWidgetId, 16)
             }
-            rv.setOnClickPendingIntent(R.id.btn_extra, actionPendingIntent(context, appWidgetId, action, 15))
+            rv.setOnClickPendingIntent(R.id.btn_extra, pi)
             return
         }
 
@@ -437,17 +458,90 @@ object CadenceWidgetUpdater {
         }
 
         rv.setViewVisibility(R.id.btn_extra, View.VISIBLE)
-        val (iconRes, action) = when (config.extraButtonAction) {
-            ExtraButtonAction.SEEK_BACK_10 -> R.drawable.ic_replay_10 to CadenceWidgetProvider.ACTION_SEEK_BACK
-            ExtraButtonAction.SEEK_FORWARD_10 -> R.drawable.ic_forward_10 to CadenceWidgetProvider.ACTION_SEEK_FORWARD
-            ExtraButtonAction.OPEN_SOURCE_APP -> R.drawable.ic_open_app to CadenceWidgetProvider.ACTION_ART_TAP
-            ExtraButtonAction.CYCLE_STYLE -> R.drawable.ic_style_cycle to CadenceWidgetProvider.ACTION_CYCLE_STYLE
-            ExtraButtonAction.OPEN_CADENCE -> R.drawable.ic_open_app to CadenceWidgetProvider.ACTION_OPEN_APP
-            ExtraButtonAction.NONE -> R.drawable.ic_open_app to CadenceWidgetProvider.ACTION_OPEN_APP
+        val (iconRes, pi) = when (config.extraButtonAction) {
+            ExtraButtonAction.SEEK_BACK_10 ->
+                R.drawable.ic_replay_10 to actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_SEEK_BACK, 15)
+            ExtraButtonAction.SEEK_FORWARD_10 ->
+                R.drawable.ic_forward_10 to actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_SEEK_FORWARD, 15)
+            ExtraButtonAction.OPEN_SOURCE_APP ->
+                R.drawable.ic_open_app to openMusicAppPi
+            ExtraButtonAction.CYCLE_STYLE ->
+                R.drawable.ic_style_cycle to actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_CYCLE_STYLE, 15)
+            ExtraButtonAction.OPEN_CADENCE ->
+                R.drawable.ic_open_app to openCadencePendingIntent(context, appWidgetId, 16)
+            ExtraButtonAction.NONE ->
+                R.drawable.ic_open_app to openCadencePendingIntent(context, appWidgetId, 16)
         }
         rv.setImageViewResource(R.id.btn_extra, iconRes)
         rv.setInt(R.id.btn_extra, "setColorFilter", iconTint)
-        rv.setOnClickPendingIntent(R.id.btn_extra, actionPendingIntent(context, appWidgetId, action, 15))
+        rv.setOnClickPendingIntent(R.id.btn_extra, pi)
+    }
+
+    /**
+     * Builds a direct [PendingIntent.getActivity] for launching the active/pinned music app.
+     * Using an Activity PendingIntent directly (instead of starting an Activity from a BroadcastReceiver)
+     * ensures Android 14/15/16 Background Activity Launch (BAL) restrictions never block widget taps.
+     */
+    private fun openMusicAppPendingIntent(
+        context: Context,
+        mediaRepo: MediaStateRepository,
+        appWidgetId: Int,
+        targetPackageName: String?,
+        codeOffset: Int
+    ): PendingIntent {
+        if (!MediaStateRepository.isNotificationListenerEnabled(context) || targetPackageName.isNullOrBlank()) {
+            return openCadencePendingIntent(context, appWidgetId, codeOffset)
+        }
+
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(targetPackageName)
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            val requestCode = ((appWidgetId * 100 + codeOffset) * 31) xor targetPackageName.hashCode()
+            return PendingIntent.getActivity(
+                context,
+                requestCode,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        // Fallback to MediaController's own sessionActivity PendingIntent if available
+        mediaRepo.getSessionActivity(targetPackageName)?.let { return it }
+
+        return openCadencePendingIntent(context, appWidgetId, codeOffset)
+    }
+
+    private fun openCadencePendingIntent(
+        context: Context,
+        appWidgetId: Int,
+        codeOffset: Int
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            appWidgetId * 100 + codeOffset,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun openSourcePickerPendingIntent(
+        context: Context,
+        appWidgetId: Int,
+        codeOffset: Int
+    ): PendingIntent {
+        val intent = Intent(context, SourcePickerActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        }
+        return PendingIntent.getActivity(
+            context,
+            appWidgetId * 100 + codeOffset,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun actionPendingIntent(
