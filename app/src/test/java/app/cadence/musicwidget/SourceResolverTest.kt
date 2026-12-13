@@ -1,0 +1,143 @@
+package app.cadence.musicwidget
+
+import app.cadence.musicwidget.media.SourceResolver
+import app.cadence.musicwidget.model.MediaTrackState
+import app.cadence.musicwidget.model.SourceSelectionMode
+import app.cadence.musicwidget.model.WidgetConfig
+import app.cadence.musicwidget.model.WidgetStyle
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SourceResolverTest {
+
+    private fun track(
+        pkg: String,
+        label: String,
+        title: String,
+        isPlaying: Boolean,
+        updatedMs: Long,
+        posMs: Long = 30_000L,
+        durMs: Long = 180_000L,
+        elapsedBase: Long = 1_000L
+    ) = MediaTrackState(
+        packageName = pkg,
+        appLabel = label,
+        title = title,
+        artist = "Artist",
+        album = "Album",
+        durationMs = durMs,
+        positionMs = posMs,
+        playbackSpeed = if (isPlaying) 1.0f else 0f,
+        positionUpdateElapsedMs = elapsedBase,
+        isPlaying = isPlaying,
+        isBuffering = false,
+        isActiveSession = true,
+        lastUpdatedWallMs = updatedMs
+    )
+
+    @Test
+    fun autoModePrioritizesPlayingSessionOverPausedSession() {
+        val nori = track("app.nori.music", "Nori", "Track A", isPlaying = false, updatedMs = 2000L)
+        val spotify = track("com.spotify.music", "Spotify", "Track B", isPlaying = true, updatedMs = 1000L)
+
+        val resolved = SourceResolver.resolveTarget(
+            config = WidgetConfig(sourceMode = SourceSelectionMode.AUTO),
+            activeSessions = mapOf(nori.packageName to nori, spotify.packageName to spotify),
+            cachedTracks = emptyMap(),
+            appLabelProvider = { it }
+        )
+
+        assertTrue(resolved.isAutoMode)
+        assertEquals("com.spotify.music", resolved.effectivePackageName)
+        assertEquals("Track B", resolved.track?.title)
+    }
+
+    @Test
+    fun pinnedModeDisplaysOnlyNoriEvenWhenAnotherAppIsPlaying() {
+        val nori = track("app.nori.music", "Nori", "Nori Song", isPlaying = false, updatedMs = 1000L)
+        val spotify = track("com.spotify.music", "Spotify", "Spotify Song", isPlaying = true, updatedMs = 5000L)
+
+        val resolved = SourceResolver.resolveTarget(
+            config = WidgetConfig(
+                sourceMode = SourceSelectionMode.PINNED,
+                pinnedPackageName = "app.nori.music"
+            ),
+            activeSessions = mapOf(spotify.packageName to spotify),
+            cachedTracks = mapOf(nori.packageName to nori),
+            appLabelProvider = { "Nori" }
+        )
+
+        assertFalse(resolved.isAutoMode)
+        assertTrue(resolved.isPinnedTargetOffline)
+        assertEquals("app.nori.music", resolved.effectivePackageName)
+        assertEquals("Nori Song", resolved.track?.title)
+        assertFalse(resolved.track?.isPlaying == true)
+    }
+
+    @Test
+    fun cycleSourceMovesAutoToAppsAndWrapsBackToAuto() {
+        val candidates = SourceResolver.buildCycleCandidates(
+            activePackages = listOf("app.nori.music"),
+            favoritePackages = listOf("com.spotify.music", "app.nori.music"),
+            cachedPackages = listOf("org.videolan.vlc")
+        )
+        assertEquals(listOf(null, "app.nori.music", "com.spotify.music", "org.videolan.vlc"), candidates)
+
+        val step1 = SourceResolver.nextSourceState(SourceSelectionMode.AUTO, null, candidates)
+        assertEquals(SourceSelectionMode.PINNED to "app.nori.music", step1)
+
+        val step2 = SourceResolver.nextSourceState(step1.first, step1.second, candidates)
+        assertEquals(SourceSelectionMode.PINNED to "com.spotify.music", step2)
+
+        val step3 = SourceResolver.nextSourceState(step2.first, step2.second, candidates)
+        assertEquals(SourceSelectionMode.PINNED to "org.videolan.vlc", step3)
+
+        val step4 = SourceResolver.nextSourceState(step3.first, step3.second, candidates)
+        assertEquals(SourceSelectionMode.AUTO, step4.first)
+        assertNull(step4.second)
+    }
+
+    @Test
+    fun positionExtrapolationClampsToDuration() {
+        val playing = track(
+            pkg = "app.nori.music",
+            label = "Nori",
+            title = "Song",
+            isPlaying = true,
+            updatedMs = 1000L,
+            posMs = 175_000L,
+            durMs = 180_000L,
+            elapsedBase = 10_000L
+        )
+        assertEquals(178_000L, playing.currentPositionMs(13_000L))
+        assertEquals(180_000L, playing.currentPositionMs(25_000L))
+        assertEquals(1.0f, playing.progressFraction(25_000L), 0.0001f)
+    }
+
+    @Test
+    fun durationFormattingHandlesMinutesAndHours() {
+        assertEquals("0:00", SourceResolver.formatDuration(0L))
+        assertEquals("3:05", SourceResolver.formatDuration(185_000L))
+        assertEquals("1:02:09", SourceResolver.formatDuration(3_729_000L))
+    }
+
+    @Test
+    fun widgetConfigRoundTripsThroughJsonSerialization() {
+        val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+        val original = WidgetConfig(
+            style = WidgetStyle.IPOD_CLASSIC,
+            cornerRadiusDp = 28,
+            backgroundOpacity = 0.88f,
+            sourceMode = SourceSelectionMode.PINNED,
+            pinnedPackageName = "app.nori.music"
+        )
+        val encoded = json.encodeToString(original)
+        val decoded = json.decodeFromString<WidgetConfig>(encoded)
+        assertEquals(original, decoded)
+    }
+}

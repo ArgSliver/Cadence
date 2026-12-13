@@ -1,0 +1,3 @@
+-keepattributes *Annotation*, InnerClasses
+-keep class app.cadence.musicwidget.model.** { *; }
+-dontwarn kotlinx.serialization.**
