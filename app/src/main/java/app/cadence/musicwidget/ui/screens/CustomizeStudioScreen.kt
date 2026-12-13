@@ -275,8 +275,7 @@ fun CustomizeStudioScreen(
             contentAlignment = Alignment.Center
         ) {
             val availableW = maxWidth.value.coerceAtLeast(220f)
-            val aspect = (selectedBounds.heightDp / selectedBounds.widthDp.coerceAtLeast(120f)).coerceIn(0.24f, 1.05f)
-            // Compute proportional preview size: short widgets (e.g. #29) stay compact, tall widgets (e.g. #30) appear visibly much bigger!
+            val aspect = (selectedBounds.heightDp / selectedBounds.widthDp.coerceAtLeast(120f)).coerceIn(0.24f, 1.15f)
             val targetMaxH = 240f
             val rawH = (availableW * aspect).coerceIn(88f, targetMaxH)
             val rawW = if (availableW * aspect > targetMaxH) {
@@ -284,6 +283,7 @@ fun CustomizeStudioScreen(
             } else {
                 availableW
             }
+            val previewScale = (rawW / selectedBounds.widthDp.coerceAtLeast(120f)).coerceIn(0.42f, 1.05f)
 
             val animW by animateDpAsState(targetValue = rawW.dp, label = "preview_w")
             val animH by animateDpAsState(targetValue = rawH.dp, label = "preview_h")
@@ -295,6 +295,7 @@ fun CustomizeStudioScreen(
                 callbacks = previewCallbacks,
                 isFullScreen = false,
                 previewBoundsDp = selectedBounds,
+                previewScale = previewScale,
                 modifier = Modifier
                     .width(animW)
                     .height(animH)

@@ -115,6 +115,7 @@ fun CadencePlayerDeck(
     callbacks: DeckCallbacks,
     isFullScreen: Boolean,
     previewBoundsDp: WidgetBoundsDp? = null,
+    previewScale: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     // Smooth, angle-preserving turntable/reel spin loop that stops immediately when paused (zero idle cost!)
@@ -144,8 +145,9 @@ fun CadencePlayerDeck(
 
     val previewW = previewBoundsDp?.widthDp ?: 340f
     val previewH = previewBoundsDp?.heightDp ?: 145f
-    val metrics = remember(config, previewW, previewH) {
+    val metrics = remember(config, previewW, previewH, previewScale) {
         WidgetScaler.computeMetrics(config.style, previewW, previewH, config)
+            .let { if (!isFullScreen) it.scaledBy(previewScale) else it }
     }
 
     val cornerShape = RoundedCornerShape(config.cornerRadiusDp.dp)
@@ -297,8 +299,69 @@ private fun VinylSideDeck(
                 DeckTransportRow(config, colors, playback, callbacks, isFullScreen = true, metrics = metrics)
             }
         }
+    } else if (metrics.isTallLayout) {
+        // Tall/Square Widget Preview matching widget_vinyl_side_tall.xml
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = metrics.paddingH.dp, vertical = metrics.paddingV.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier.size(
+                    width = metrics.vinylStageWidthDp.dp,
+                    height = metrics.vinylStageHeightDp.dp
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(metrics.vinylDiscDp.dp)
+                        .align(Alignment.CenterEnd)
+                        .offset(x = (-2).dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SpinningVinylDisc(
+                        albumArt = playback.albumArt,
+                        spinDegrees = spinDegrees,
+                        colors = colors,
+                        discSize = metrics.vinylDiscDp.dp,
+                        labelFraction = (metrics.vinylLabelDp / metrics.vinylDiscDp).coerceIn(0.28f, 0.55f)
+                    )
+                }
+
+                ArtworkBox(
+                    albumArt = playback.albumArt,
+                    cornerRadiusDp = config.artCornerRadiusDp,
+                    colors = colors,
+                    onClick = callbacks.onArtClick,
+                    modifier = Modifier
+                        .size(metrics.artworkDp.dp)
+                        .align(Alignment.CenterStart)
+                )
+
+                if (config.showTonearm) {
+                    TurntableTonearm(
+                        angleDegrees = tonearmAngle,
+                        accentColor = Color(colors.accent),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(width = metrics.tonearmWidthDp.dp, height = metrics.tonearmHeightDp.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            TrackMetadataBlock(config, colors, playback, centered = true, isFullScreen = false, metrics = metrics)
+            if (config.showProgressBar) {
+                Spacer(Modifier.height(5.dp))
+                DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = false, metrics = metrics)
+            }
+            Spacer(Modifier.height(6.dp))
+            DeckTransportRow(config, colors, playback, callbacks, isFullScreen = false, metrics = metrics)
+        }
     } else {
-        // Compact Widget Preview matching widget_vinyl_side.xml using shared ComputedWidgetMetrics
+        // Compact Horizontal Widget Preview matching widget_vinyl_side.xml
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -697,7 +760,7 @@ private fun IpodCompactDeck(
                     )
                 )
                 .border(2.dp, Color.Black.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
-                .padding(if (isFullScreen) 14.dp else 8.dp)
+                .padding(horizontal = if (isFullScreen) 14.dp else 7.dp, vertical = if (isFullScreen) 14.dp else 5.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -993,6 +1056,31 @@ private fun ModernArtworkDeck(
                 Spacer(Modifier.height(16.dp))
                 DeckTransportRow(config, colors, playback, callbacks, isFullScreen = true, metrics = metrics)
             }
+        }
+    } else if (metrics.isTallLayout) {
+        // Tall/Square Widget Preview matching widget_modern_artwork_tall.xml
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = metrics.paddingH.dp, vertical = metrics.paddingV.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            ArtworkBox(
+                albumArt = playback.albumArt,
+                cornerRadiusDp = config.artCornerRadiusDp,
+                colors = colors,
+                onClick = callbacks.onArtClick,
+                modifier = Modifier.size(metrics.artworkDp.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            TrackMetadataBlock(config, colors, playback, centered = true, isFullScreen = false, metrics = metrics)
+            if (config.showProgressBar) {
+                Spacer(Modifier.height(5.dp))
+                DeckProgressBar(config, colors, playback, callbacks.onSeekTo, interactive = false, metrics = metrics)
+            }
+            Spacer(Modifier.height(6.dp))
+            DeckTransportRow(config, colors, playback, callbacks, isFullScreen = false, metrics = metrics)
         }
     } else {
         Row(

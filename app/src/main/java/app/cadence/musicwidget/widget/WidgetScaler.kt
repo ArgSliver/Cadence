@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.util.SizeF
+import app.cadence.musicwidget.model.ExtraButtonAction
 import app.cadence.musicwidget.model.WidgetConfig
 import app.cadence.musicwidget.model.WidgetStyle
 import kotlin.math.min
@@ -26,8 +27,8 @@ data class WidgetBoundsDp(
 
     val sizeCategory: String
         get() = when {
-            heightDp < 130f -> "Compact"
-            heightDp < 200f -> "Medium"
+            heightDp < 140f -> "Compact"
+            heightDp < 225f -> "Medium"
             else -> "Large"
         }
 
@@ -40,9 +41,10 @@ data class WidgetBoundsDp(
 
 /**
  * Computed layout metrics (in dp/sp) shared by BOTH Android RemoteViews rendering AND the
- * Jetpack Compose live Widget Studio preview so what you see in the app matches your home screen.
+ * Jetpack Compose live Widget Studio preview so what you see in the app matches your home screen 1:1.
  */
 data class ComputedWidgetMetrics(
+    val isTallLayout: Boolean,
     val paddingH: Float,
     val paddingV: Float,
     val artworkDp: Float,
@@ -67,14 +69,49 @@ data class ComputedWidgetMetrics(
     val albumSp: Float,
     val timeSp: Float,
     val progressHeightDp: Float
-)
+) {
+    /**
+     * Proportionally scales all visual metrics by [factor] for faithful miniature previews in Widget Studio.
+     */
+    fun scaledBy(factor: Float): ComputedWidgetMetrics {
+        val f = factor.coerceIn(0.35f, 1.5f)
+        return copy(
+            paddingH = paddingH * f,
+            paddingV = paddingV * f,
+            artworkDp = artworkDp * f,
+            vinylDiscDp = vinylDiscDp * f,
+            vinylStageWidthDp = vinylStageWidthDp * f,
+            vinylStageHeightDp = vinylStageHeightDp * f,
+            vinylLabelDp = vinylLabelDp * f,
+            tonearmWidthDp = tonearmWidthDp * f,
+            tonearmHeightDp = tonearmHeightDp * f,
+            wheelDp = wheelDp * f,
+            wheelTopMarginDp = wheelTopMarginDp * f,
+            wheelCenterDp = wheelCenterDp * f,
+            wheelButtonDp = wheelButtonDp * f,
+            wheelMenuSp = wheelMenuSp * f,
+            reelDp = reelDp * f,
+            playButtonDp = playButtonDp * f,
+            skipButtonDp = skipButtonDp * f,
+            extraButtonDp = extraButtonDp * f,
+            sourceBadgeDp = sourceBadgeDp * f,
+            titleSp = titleSp * f,
+            artistSp = artistSp * f,
+            albumSp = albumSp * f,
+            timeSp = timeSp * f,
+            progressHeightDp = (progressHeightDp * f).coerceAtLeast(2.5f)
+        )
+    }
+}
 
 object WidgetScaler {
 
+    fun isTallSquareAspect(widthDp: Float, heightDp: Float): Boolean {
+        return heightDp >= 260f || heightDp >= widthDp * 0.72f
+    }
+
     /**
      * Reads the true portrait/current dimensions of a placed widget from [AppWidgetManager].
-     * Prefers Android 12+ [AppWidgetManager.OPTION_APPWIDGET_SIZES] when provided by the launcher,
-     * falling back accurately to MIN_WIDTH × MAX_HEIGHT (portrait) or MAX_WIDTH × MIN_HEIGHT (landscape).
      */
     @Suppress("DEPRECATION")
     fun readWidgetBounds(context: Context, appWidgetId: Int): WidgetBoundsDp {
@@ -111,7 +148,6 @@ object WidgetScaler {
             maxW > 40f -> maxW
             else -> 320f
         }
-        // On Android launchers in portrait, MAX_HEIGHT is the true portrait height (MIN_HEIGHT is landscape).
         val height = when {
             isLandscape && minH > 40f -> minH
             maxH > 40f -> maxH
@@ -122,7 +158,7 @@ object WidgetScaler {
     }
 
     /**
-     * Pure deterministic layout scaler — easy to unit test and shared between RemoteViews and Compose preview.
+     * Pure deterministic layout scaler shared between Android RemoteViews and Compose preview.
      */
     fun computeMetrics(
         style: WidgetStyle,
@@ -131,7 +167,8 @@ object WidgetScaler {
         config: WidgetConfig
     ): ComputedWidgetMetrics {
         val w = widthDp.coerceIn(140f, 700f)
-        val h = heightDp.coerceIn(72f, 600f)
+        val h = heightDp.coerceIn(72f, 620f)
+        val tall = isTallSquareAspect(w, h)
 
         val auto = config.autoScale
         val artUser = config.artworkScale.coerceIn(0.5f, 1.8f)
@@ -139,60 +176,62 @@ object WidgetScaler {
         val ctrlUser = config.controlsScale.coerceIn(0.5f, 1.8f)
         val elemUser = config.elementScale.coerceIn(0.5f, 1.8f)
 
-        // Normalized auto-scale factor based on reference 320x140 widget
-        val heightRatio = (h / 140f).coerceIn(0.62f, 1.85f)
+        val heightRatio = (h / 145f).coerceIn(0.64f, 1.85f)
         val widthRatio = (w / 320f).coerceIn(0.68f, 1.55f)
-        val autoFactor = if (auto) min(heightRatio, widthRatio * 1.15f) else 1.0f
+        val autoFactor = if (auto) min(heightRatio, widthRatio * 1.18f) else 1.0f
 
-        val padH = (if (auto) (10f * autoFactor).coerceIn(7f, 18f) else 12f)
-        val padV = (if (auto) (8f * autoFactor).coerceIn(5f, 16f) else 10f)
+        val padH = if (auto) (11f * autoFactor).coerceIn(8f, 18f) else 12f
+        val padV = if (auto) (8f * autoFactor).coerceIn(5f, 16f) else 10f
         val innerW = (w - padH * 2f).coerceAtLeast(100f)
         val innerH = (h - padV * 2f).coerceAtLeast(60f)
 
-        val sourceBadge = (if (auto) (28f * autoFactor).coerceIn(22f, 38f) else 30f * elemUser)
-            .let { if (auto) (it * elemUser).coerceIn(20f, 44f) else it.coerceIn(20f, 48f) }
+        val sourceBadge = (if (auto) (28f * autoFactor).coerceIn(24f, 38f) else 30f)
+            .let { (it * elemUser).coerceIn(20f, 46f) }
 
-        val textFactor = if (auto) (0.85f + 0.15f * autoFactor) * txtUser else txtUser
+        val textFactor = if (auto) (0.86f + 0.16f * autoFactor) * txtUser else txtUser
         val titleSp = (14.5f * textFactor).coerceIn(10f, 24f)
         val artistSp = (11.5f * textFactor).coerceIn(8.5f, 19f)
         val albumSp = (10.5f * textFactor).coerceIn(8f, 16f)
         val timeSp = (9.5f * textFactor).coerceIn(7.5f, 14f)
         val progressHeight = (if (auto) (4.5f * autoFactor).coerceIn(3.5f, 7f) else 4.5f * elemUser).coerceIn(3f, 9f)
 
-        val basePlayBtn = if (auto) (38f * autoFactor).coerceIn(30f, 58f) else 38f
-        val playBtn = (basePlayBtn * ctrlUser).coerceIn(26f, 72f)
-        val skipBtn = (playBtn * 0.84f).coerceIn(22f, 60f)
-        val extraBtn = (playBtn * 0.78f).coerceIn(22f, 54f)
+        fun fitTransportRow(availableWidthDp: Float, desiredPlayDp: Float): Triple<Float, Float, Float> {
+            val hasSkips = config.showSkipButtons
+            val hasExtra = config.extraButtonAction != ExtraButtonAction.NONE
+            // Estimate total horizontal footprint in multiples of playButtonDp
+            val widthMultiple = 1.0f + (if (hasSkips) 1.95f else 0f) + (if (hasExtra) 0.92f else 0f)
+            val maxPlayThatFits = ((availableWidthDp - 8f) / widthMultiple).coerceAtLeast(24f)
+            val play = desiredPlayDp.coerceIn(26f, min(72f, maxPlayThatFits))
+            val skip = (play * 0.82f).coerceIn(22f, 58f)
+            val extra = (play * 0.76f).coerceIn(20f, 52f)
+            return Triple(play, skip, extra)
+        }
+
+        val desiredBasePlay = (if (auto) (39f * autoFactor).coerceIn(30f, 58f) else 39f) * ctrlUser
 
         return when (style) {
             WidgetStyle.IPOD_COMPACT -> {
-                // Horizontal iPod: LCD on left, circular click wheel on right.
-                // Ensure the wheel ALWAYS fits vertically inside innerH (fixes bottom play button clipping!)
                 val maxWheelByHeight = (innerH - 2f).coerceAtLeast(58f)
                 val maxWheelByWidth = (innerW * 0.42f).coerceAtLeast(64f)
-                val baseWheel = if (auto) {
-                    min(maxWheelByHeight, maxWheelByWidth)
-                } else {
-                    108f
-                }
+                val baseWheel = if (auto) min(maxWheelByHeight, maxWheelByWidth) else 100f
                 val wheel = (baseWheel * elemUser).let {
                     if (auto) it.coerceIn(58f, min(maxWheelByHeight, maxWheelByWidth * 1.15f))
                     else it.coerceIn(56f, 190f)
                 }
-                // Only add top margin for the wheel when there's vertical room above it for the source badge
                 val wheelTopMargin = if (innerH - wheel >= 18f) {
                     min(12f, (innerH - wheel) * 0.45f)
                 } else {
                     0f
                 }
-                val wheelBtn = (wheel * 0.27f * (if (auto) ctrlUser else ctrlUser)).coerceIn(18f, wheel * 0.36f)
+                val wheelBtn = (wheel * 0.27f * ctrlUser).coerceIn(18f, wheel * 0.36f)
                 val wheelCenter = (wheel * 0.34f).coerceIn(20f, wheel * 0.44f)
                 val wheelMenuSp = (wheel * 0.082f * txtUser).coerceIn(6.5f, 14f)
 
-                val lcdArtBase = if (auto) (innerH * 0.44f).coerceIn(34f, 88f) else 44f
-                val art = (lcdArtBase * artUser).coerceIn(28f, (innerH * 0.62f).coerceAtLeast(36f))
+                val lcdArtBase = if (auto) (innerH * 0.40f).coerceIn(32f, 84f) else 44f
+                val art = (lcdArtBase * artUser).coerceIn(26f, (innerH * 0.56f).coerceAtLeast(34f))
 
                 ComputedWidgetMetrics(
+                    isTallLayout = false,
                     paddingH = padH,
                     paddingV = padV,
                     artworkDp = art,
@@ -221,9 +260,8 @@ object WidgetScaler {
             }
 
             WidgetStyle.IPOD_CLASSIC -> {
-                // Vertical iPod: LCD on top, Click Wheel centered below
                 val baseWheel = if (auto) {
-                    min(innerH * 0.46f, innerW * 0.56f).coerceIn(76f, 190f)
+                    min(innerH * 0.44f, innerW * 0.54f).coerceIn(76f, 188f)
                 } else {
                     116f
                 }
@@ -232,10 +270,11 @@ object WidgetScaler {
                 val wheelCenter = (wheel * 0.34f).coerceIn(22f, wheel * 0.44f)
                 val wheelMenuSp = (wheel * 0.082f * txtUser).coerceIn(7f, 14f)
 
-                val artBase = if (auto) (innerH * 0.22f).coerceIn(36f, 84f) else 48f
-                val art = (artBase * artUser).coerceIn(30f, 120f)
+                val artBase = if (auto) (innerH * 0.22f).coerceIn(36f, 92f) else 48f
+                val art = (artBase * artUser).coerceIn(30f, 130f)
 
                 ComputedWidgetMetrics(
+                    isTallLayout = true,
                     paddingH = padH,
                     paddingV = padV,
                     artworkDp = art,
@@ -255,7 +294,7 @@ object WidgetScaler {
                     skipButtonDp = wheelBtn,
                     extraButtonDp = wheelCenter,
                     sourceBadgeDp = sourceBadge,
-                    titleSp = (13f * textFactor).coerceIn(10f, 22f),
+                    titleSp = (13.5f * textFactor).coerceIn(10f, 22f),
                     artistSp = (11f * textFactor).coerceIn(8.5f, 18f),
                     albumSp = albumSp,
                     timeSp = timeSp,
@@ -264,89 +303,177 @@ object WidgetScaler {
             }
 
             WidgetStyle.MODERN_ARTWORK -> {
-                // Minimal Artwork Card: scales album cover boldly with widget height (fixes big Widget #30!)
-                val maxArt = min(innerH * 0.88f, innerW * 0.46f)
-                val baseArt = if (auto) maxArt.coerceIn(64f, 185f) else 92f
-                val art = (baseArt * artUser).let {
-                    if (auto) it.coerceIn(48f, min(innerH * 0.94f, innerW * 0.54f))
-                    else it.coerceIn(48f, 220f)
-                }
+                if (tall) {
+                    // Vertical stacked hero card for square/tall widgets (e.g. 6x5 = 389x359 dp!)
+                    val maxArtH = (innerH - 128f).coerceAtLeast(88f)
+                    val baseArt = if (auto) min(maxArtH, innerW * 0.62f).coerceIn(92f, 220f) else 156f
+                    val art = (baseArt * artUser).let {
+                        if (auto) it.coerceIn(72f, min((innerH - 110f).coerceAtLeast(84f), innerW * 0.78f))
+                        else it.coerceIn(64f, 260f)
+                    }
+                    val (play, skip, extra) = fitTransportRow(innerW, desiredBasePlay)
 
-                ComputedWidgetMetrics(
-                    paddingH = padH,
-                    paddingV = padV,
-                    artworkDp = art,
-                    vinylDiscDp = 0f,
-                    vinylStageWidthDp = 0f,
-                    vinylStageHeightDp = 0f,
-                    vinylLabelDp = 0f,
-                    tonearmWidthDp = 0f,
-                    tonearmHeightDp = 0f,
-                    wheelDp = 0f,
-                    wheelTopMarginDp = 0f,
-                    wheelCenterDp = 0f,
-                    wheelButtonDp = 0f,
-                    wheelMenuSp = 0f,
-                    reelDp = 0f,
-                    playButtonDp = playBtn,
-                    skipButtonDp = skipBtn,
-                    extraButtonDp = extraBtn,
-                    sourceBadgeDp = sourceBadge,
-                    titleSp = titleSp,
-                    artistSp = artistSp,
-                    albumSp = albumSp,
-                    timeSp = timeSp,
-                    progressHeightDp = progressHeight
-                )
+                    ComputedWidgetMetrics(
+                        isTallLayout = true,
+                        paddingH = padH,
+                        paddingV = padV,
+                        artworkDp = art,
+                        vinylDiscDp = 0f,
+                        vinylStageWidthDp = 0f,
+                        vinylStageHeightDp = 0f,
+                        vinylLabelDp = 0f,
+                        tonearmWidthDp = 0f,
+                        tonearmHeightDp = 0f,
+                        wheelDp = 0f,
+                        wheelTopMarginDp = 0f,
+                        wheelCenterDp = 0f,
+                        wheelButtonDp = 0f,
+                        wheelMenuSp = 0f,
+                        reelDp = 0f,
+                        playButtonDp = play,
+                        skipButtonDp = skip,
+                        extraButtonDp = extra,
+                        sourceBadgeDp = sourceBadge,
+                        titleSp = (titleSp * 1.06f).coerceIn(11f, 25f),
+                        artistSp = artistSp,
+                        albumSp = albumSp,
+                        timeSp = timeSp,
+                        progressHeightDp = progressHeight
+                    )
+                } else {
+                    // Compact/Medium horizontal card
+                    val maxArt = min(innerH * 0.86f, innerW * 0.42f)
+                    val baseArt = if (auto) maxArt.coerceIn(58f, 156f) else 92f
+                    val art = (baseArt * artUser).let {
+                        if (auto) it.coerceIn(48f, min(innerH * 0.92f, innerW * 0.46f))
+                        else it.coerceIn(48f, 180f)
+                    }
+                    val rightColW = (innerW - art - 14f).coerceAtLeast(110f)
+                    val (play, skip, extra) = fitTransportRow(rightColW, desiredBasePlay)
+
+                    ComputedWidgetMetrics(
+                        isTallLayout = false,
+                        paddingH = padH,
+                        paddingV = padV,
+                        artworkDp = art,
+                        vinylDiscDp = 0f,
+                        vinylStageWidthDp = 0f,
+                        vinylStageHeightDp = 0f,
+                        vinylLabelDp = 0f,
+                        tonearmWidthDp = 0f,
+                        tonearmHeightDp = 0f,
+                        wheelDp = 0f,
+                        wheelTopMarginDp = 0f,
+                        wheelCenterDp = 0f,
+                        wheelButtonDp = 0f,
+                        wheelMenuSp = 0f,
+                        reelDp = 0f,
+                        playButtonDp = play,
+                        skipButtonDp = skip,
+                        extraButtonDp = extra,
+                        sourceBadgeDp = sourceBadge,
+                        titleSp = titleSp,
+                        artistSp = artistSp,
+                        albumSp = albumSp,
+                        timeSp = timeSp,
+                        progressHeightDp = progressHeight
+                    )
+                }
             }
 
             WidgetStyle.VINYL_SIDE -> {
-                val maxStageH = min(innerH * 0.90f, innerW * 0.44f)
-                val baseSleeve = if (auto) (maxStageH * 0.88f).coerceIn(58f, 152f) else 84f
-                val sleeve = (baseSleeve * artUser).coerceIn(44f, 175f)
-                val baseDisc = if (auto) (maxStageH * 0.90f).coerceIn(60f, 156f) else 86f
-                val disc = (baseDisc * elemUser).coerceIn(48f, 180f)
-                val stageW = (sleeve + disc * 0.62f).coerceAtMost(innerW * 0.54f)
-                val stageH = maxOf(sleeve, disc) + 8f
+                if (tall) {
+                    // Vertical stacked hero sleeve + spinning vinyl disc on top, controls below
+                    val maxStageH = (innerH - 130f).coerceAtLeast(88f)
+                    val baseSleeve = if (auto) min(maxStageH * 0.90f, innerW * 0.48f).coerceIn(84f, 176f) else 142f
+                    val sleeve = (baseSleeve * artUser).coerceIn(64f, 200f)
+                    val baseDisc = if (auto) min(maxStageH * 0.92f, innerW * 0.50f).coerceIn(88f, 182f) else 146f
+                    val disc = (baseDisc * elemUser).coerceIn(68f, 210f)
+                    val stageW = (sleeve + disc * 0.62f).coerceAtMost(innerW * 0.92f)
+                    val stageH = maxOf(sleeve, disc) + 8f
+                    val (play, skip, extra) = fitTransportRow(innerW, desiredBasePlay)
 
-                ComputedWidgetMetrics(
-                    paddingH = padH,
-                    paddingV = padV,
-                    artworkDp = sleeve,
-                    vinylDiscDp = disc,
-                    vinylStageWidthDp = stageW,
-                    vinylStageHeightDp = stageH,
-                    vinylLabelDp = (disc * 0.38f).coerceIn(22f, 70f),
-                    tonearmWidthDp = (disc * 0.48f).coerceIn(26f, 76f),
-                    tonearmHeightDp = (disc * 0.78f).coerceIn(42f, 124f),
-                    wheelDp = 0f,
-                    wheelTopMarginDp = 0f,
-                    wheelCenterDp = 0f,
-                    wheelButtonDp = 0f,
-                    wheelMenuSp = 0f,
-                    reelDp = 0f,
-                    playButtonDp = playBtn,
-                    skipButtonDp = skipBtn,
-                    extraButtonDp = extraBtn,
-                    sourceBadgeDp = sourceBadge,
-                    titleSp = titleSp,
-                    artistSp = artistSp,
-                    albumSp = albumSp,
-                    timeSp = timeSp,
-                    progressHeightDp = progressHeight
-                )
+                    ComputedWidgetMetrics(
+                        isTallLayout = true,
+                        paddingH = padH,
+                        paddingV = padV,
+                        artworkDp = sleeve,
+                        vinylDiscDp = disc,
+                        vinylStageWidthDp = stageW,
+                        vinylStageHeightDp = stageH,
+                        vinylLabelDp = (disc * 0.38f).coerceIn(28f, 78f),
+                        tonearmWidthDp = (disc * 0.44f).coerceIn(34f, 84f),
+                        tonearmHeightDp = (disc * 0.76f).coerceIn(58f, 138f),
+                        wheelDp = 0f,
+                        wheelTopMarginDp = 0f,
+                        wheelCenterDp = 0f,
+                        wheelButtonDp = 0f,
+                        wheelMenuSp = 0f,
+                        reelDp = 0f,
+                        playButtonDp = play,
+                        skipButtonDp = skip,
+                        extraButtonDp = extra,
+                        sourceBadgeDp = sourceBadge,
+                        titleSp = (titleSp * 1.06f).coerceIn(11f, 25f),
+                        artistSp = artistSp,
+                        albumSp = albumSp,
+                        timeSp = timeSp,
+                        progressHeightDp = progressHeight
+                    )
+                } else {
+                    val maxStageH = min(innerH * 0.90f, innerW * 0.40f)
+                    val baseSleeve = if (auto) (maxStageH * 0.88f).coerceIn(56f, 128f) else 84f
+                    val sleeve = (baseSleeve * artUser).coerceIn(44f, 155f)
+                    val baseDisc = if (auto) (maxStageH * 0.90f).coerceIn(58f, 132f) else 86f
+                    val disc = (baseDisc * elemUser).coerceIn(48f, 160f)
+                    val stageW = (sleeve + disc * 0.58f).coerceAtMost(innerW * 0.48f)
+                    val stageH = maxOf(sleeve, disc) + 6f
+                    val rightColW = (innerW - stageW - 12f).coerceAtLeast(110f)
+                    val (play, skip, extra) = fitTransportRow(rightColW, desiredBasePlay)
+
+                    ComputedWidgetMetrics(
+                        isTallLayout = false,
+                        paddingH = padH,
+                        paddingV = padV,
+                        artworkDp = sleeve,
+                        vinylDiscDp = disc,
+                        vinylStageWidthDp = stageW,
+                        vinylStageHeightDp = stageH,
+                        vinylLabelDp = (disc * 0.38f).coerceIn(22f, 64f),
+                        tonearmWidthDp = (disc * 0.48f).coerceIn(26f, 68f),
+                        tonearmHeightDp = (disc * 0.78f).coerceIn(42f, 110f),
+                        wheelDp = 0f,
+                        wheelTopMarginDp = 0f,
+                        wheelCenterDp = 0f,
+                        wheelButtonDp = 0f,
+                        wheelMenuSp = 0f,
+                        reelDp = 0f,
+                        playButtonDp = play,
+                        skipButtonDp = skip,
+                        extraButtonDp = extra,
+                        sourceBadgeDp = sourceBadge,
+                        titleSp = titleSp,
+                        artistSp = artistSp,
+                        albumSp = albumSp,
+                        timeSp = timeSp,
+                        progressHeightDp = progressHeight
+                    )
+                }
             }
 
             WidgetStyle.VINYL_CENTER -> {
+                val maxDiscH = (innerH - 118f).coerceAtLeast(68f)
                 val baseDisc = if (auto) {
-                    min(innerH * 0.46f, innerW * 0.56f).coerceIn(72f, 200f)
+                    min(maxDiscH, innerW * 0.58f).coerceIn(72f, 210f)
                 } else {
                     108f
                 }
-                val disc = (baseDisc * elemUser).coerceIn(60f, 230f)
+                val disc = (baseDisc * elemUser).coerceIn(60f, 240f)
                 val label = (disc * 0.42f * artUser).coerceIn(26f, disc * 0.62f)
+                val (play, skip, extra) = fitTransportRow(innerW, desiredBasePlay)
 
                 ComputedWidgetMetrics(
+                    isTallLayout = true,
                     paddingH = padH,
                     paddingV = padV,
                     artworkDp = label,
@@ -354,17 +481,17 @@ object WidgetScaler {
                     vinylStageWidthDp = disc + disc * 0.28f,
                     vinylStageHeightDp = disc + 4f,
                     vinylLabelDp = label,
-                    tonearmWidthDp = (disc * 0.42f).coerceIn(28f, 84f),
-                    tonearmHeightDp = (disc * 0.78f).coerceIn(48f, 148f),
+                    tonearmWidthDp = (disc * 0.42f).coerceIn(28f, 88f),
+                    tonearmHeightDp = (disc * 0.78f).coerceIn(48f, 156f),
                     wheelDp = 0f,
                     wheelTopMarginDp = 0f,
                     wheelCenterDp = 0f,
                     wheelButtonDp = 0f,
                     wheelMenuSp = 0f,
                     reelDp = 0f,
-                    playButtonDp = playBtn,
-                    skipButtonDp = skipBtn,
-                    extraButtonDp = extraBtn,
+                    playButtonDp = play,
+                    skipButtonDp = skip,
+                    extraButtonDp = extra,
                     sourceBadgeDp = sourceBadge,
                     titleSp = titleSp,
                     artistSp = artistSp,
@@ -375,12 +502,14 @@ object WidgetScaler {
             }
 
             WidgetStyle.CASSETTE_RETRO -> {
-                val artBase = if (auto) (innerH * 0.24f).coerceIn(32f, 68f) else 40f
-                val art = (artBase * artUser).coerceIn(26f, 88f)
-                val reelBase = if (auto) (innerH * 0.26f).coerceIn(30f, 66f) else 40f
-                val reel = (reelBase * elemUser).coerceIn(24f, 84f)
+                val artBase = if (auto) (innerH * 0.22f).coerceIn(32f, 72f) else 40f
+                val art = (artBase * artUser).coerceIn(26f, 96f)
+                val reelBase = if (auto) (innerH * 0.25f).coerceIn(30f, 76f) else 40f
+                val reel = (reelBase * elemUser).coerceIn(24f, 94f)
+                val (play, skip, extra) = fitTransportRow(innerW, desiredBasePlay)
 
                 ComputedWidgetMetrics(
+                    isTallLayout = true,
                     paddingH = padH,
                     paddingV = padV,
                     artworkDp = art,
@@ -396,9 +525,9 @@ object WidgetScaler {
                     wheelButtonDp = 0f,
                     wheelMenuSp = 0f,
                     reelDp = reel,
-                    playButtonDp = playBtn,
-                    skipButtonDp = skipBtn,
-                    extraButtonDp = extraBtn,
+                    playButtonDp = play,
+                    skipButtonDp = skip,
+                    extraButtonDp = extra,
                     sourceBadgeDp = sourceBadge,
                     titleSp = titleSp,
                     artistSp = artistSp,
@@ -409,7 +538,9 @@ object WidgetScaler {
             }
 
             WidgetStyle.ALBUM_POSTER -> {
+                val (play, skip, extra) = fitTransportRow(innerW, desiredBasePlay * 1.08f)
                 ComputedWidgetMetrics(
+                    isTallLayout = true,
                     paddingH = padH,
                     paddingV = padV,
                     artworkDp = min(innerW, innerH),
@@ -425,9 +556,9 @@ object WidgetScaler {
                     wheelButtonDp = 0f,
                     wheelMenuSp = 0f,
                     reelDp = 0f,
-                    playButtonDp = (playBtn * 1.08f).coerceIn(32f, 76f),
-                    skipButtonDp = skipBtn,
-                    extraButtonDp = extraBtn,
+                    playButtonDp = play,
+                    skipButtonDp = skip,
+                    extraButtonDp = extra,
                     sourceBadgeDp = sourceBadge,
                     titleSp = (titleSp * 1.08f).coerceIn(11f, 26f),
                     artistSp = artistSp,

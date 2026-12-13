@@ -53,21 +53,13 @@ object CadenceWidgetUpdater {
         val albumArt = mediaRepo.getAlbumArt(target.effectivePackageName)
         val colors = ThemeEngine.resolveColors(context, config, albumArt)
 
-        val layoutRes = when (config.style) {
-            WidgetStyle.VINYL_SIDE -> R.layout.widget_vinyl_side
-            WidgetStyle.VINYL_CENTER -> R.layout.widget_vinyl_center
-            WidgetStyle.IPOD_CLASSIC -> R.layout.widget_ipod_classic
-            WidgetStyle.IPOD_COMPACT -> R.layout.widget_ipod_compact
-            WidgetStyle.CASSETTE_RETRO -> R.layout.widget_cassette_retro
-            WidgetStyle.MODERN_ARTWORK -> R.layout.widget_modern_artwork
-            WidgetStyle.ALBUM_POSTER -> R.layout.widget_album_poster
-        }
-
-        val rv = RemoteViews(context.packageName, layoutRes)
-
         // Measure true widget dimensions in dp & compute auto + manual per-part scaling metrics
         val bounds = WidgetScaler.readWidgetBounds(context, appWidgetId)
         val metrics = WidgetScaler.computeMetrics(config.style, bounds.widthDp, bounds.heightDp, config)
+
+        val layoutRes = resolveLayoutRes(config.style, metrics.isTallLayout)
+        val rv = RemoteViews(context.packageName, layoutRes)
+
         val density = context.resources.displayMetrics.density
         val bgWidthPx = (bounds.widthDp * density).toInt()
         val bgHeightPx = (bounds.heightDp * density).toInt()
@@ -413,15 +405,9 @@ object CadenceWidgetUpdater {
             val track = mediaRepo.resolveForConfig(config).track ?: continue
             if (!track.isPlaying || track.durationMs <= 0L) continue
 
-            val layoutRes = when (config.style) {
-                WidgetStyle.VINYL_SIDE -> R.layout.widget_vinyl_side
-                WidgetStyle.VINYL_CENTER -> R.layout.widget_vinyl_center
-                WidgetStyle.IPOD_CLASSIC -> R.layout.widget_ipod_classic
-                WidgetStyle.IPOD_COMPACT -> R.layout.widget_ipod_compact
-                WidgetStyle.CASSETTE_RETRO -> R.layout.widget_cassette_retro
-                WidgetStyle.MODERN_ARTWORK -> R.layout.widget_modern_artwork
-                WidgetStyle.ALBUM_POSTER -> R.layout.widget_album_poster
-            }
+            val bounds = WidgetScaler.readWidgetBounds(context, widgetId)
+            val isTall = WidgetScaler.isTallSquareAspect(bounds.widthDp, bounds.heightDp)
+            val layoutRes = resolveLayoutRes(config.style, isTall)
 
             val posMs = track.currentPositionMs(nowElapsed)
             val progressUnits = ((posMs * 1000L) / track.durationMs).toInt().coerceIn(0, 1000)
@@ -552,6 +538,16 @@ object CadenceWidgetUpdater {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    private fun resolveLayoutRes(style: WidgetStyle, isTall: Boolean): Int = when (style) {
+        WidgetStyle.VINYL_SIDE -> if (isTall) R.layout.widget_vinyl_side_tall else R.layout.widget_vinyl_side
+        WidgetStyle.VINYL_CENTER -> R.layout.widget_vinyl_center
+        WidgetStyle.IPOD_CLASSIC -> R.layout.widget_ipod_classic
+        WidgetStyle.IPOD_COMPACT -> R.layout.widget_ipod_compact
+        WidgetStyle.CASSETTE_RETRO -> R.layout.widget_cassette_retro
+        WidgetStyle.MODERN_ARTWORK -> if (isTall) R.layout.widget_modern_artwork_tall else R.layout.widget_modern_artwork
+        WidgetStyle.ALBUM_POSTER -> R.layout.widget_album_poster
     }
 
     private fun applyDynamicScaling(

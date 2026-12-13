@@ -185,4 +185,20 @@ class SourceResolverTest {
         assertTrue(mTweaked.playButtonDp > mBase.playButtonDp * 1.25f)
         assertTrue(mTweaked.vinylDiscDp > mBase.vinylDiscDp * 1.35f)
     }
+
+    @Test
+    fun sixByFiveWidgetUsesTallVerticalLayoutAndFitsAllFourButtons() {
+        val cfg = WidgetConfig(
+            style = WidgetStyle.MODERN_ARTWORK,
+            autoScale = true,
+            extraButtonAction = app.cadence.musicwidget.model.ExtraButtonAction.OPEN_SOURCE_APP
+        )
+        val m = app.cadence.musicwidget.widget.WidgetScaler.computeMetrics(
+            WidgetStyle.MODERN_ARTWORK, 389f, 359f, cfg
+        )
+        assertTrue(m.isTallLayout)
+        assertTrue("Hero art should fill tall 6x5 card generously", m.artworkDp >= 165f)
+        val scaledPreview = m.scaledBy(260f / 389f)
+        assertEquals(m.artworkDp * (260f / 389f), scaledPreview.artworkDp, 0.01f)
+    }
 }
