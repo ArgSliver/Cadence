@@ -1376,13 +1376,14 @@ fun TopRightSourceButton(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color(0xEEF4F7FB)),
+                        .background(Color(colors.surfaceElevated)),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = painterResource(R.drawable.ic_auto_mode),
                         contentDescription = "Auto mode",
-                        modifier = Modifier.size(22.dp)
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(colors.textPrimary)),
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             } else if (appIcon != null && !appIcon.isRecycled) {

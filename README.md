@@ -57,14 +57,13 @@ See [RELEASE_AND_OBTAINIUM.md](RELEASE_AND_OBTAINIUM.md) for the full walkthroug
 ```
 
 ## Credits & Icon Attribution
-- **App Logo**: Audio waveform / voice-message app icon (`voice-message-app`) from [Flaticon](https://www.flaticon.com), used under the Flaticon License.
-- **Auto Mode Icon**: Automation / auto-cycle icon from [Flaticon](https://www.flaticon.com), used under the Flaticon License.
-- **Flaticon License Summary**:
+- **App Logo**: Audio waveform / voice-message app icon (`voice-message-app`) from [Flaticon](https://www.flaticon.com), used under the Flaticon License:
   - Permitted for commercial and personal projects
   - Permitted on digital or printed media
   - Permitted for an unlimited number of times and perpetually
   - Permitted anywhere in the world
   - Permitted to make modifications and derived works
+- **Auto Mode Icon**: Left-bars layout icon (`left-bars_3603081`) sourced from [Magnific](https://www.magnific.com/icon/left-bars_3603081).
 - See [NOTICE.md](NOTICE.md) for complete third-party notices and attributions.
 
 ## License

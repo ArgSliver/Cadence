@@ -135,13 +135,14 @@ fun SourcePickerContent(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xEEF4F7FB)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = androidx.compose.ui.res.painterResource(app.cadence.musicwidget.R.drawable.ic_auto_mode),
                         contentDescription = "Auto mode",
-                        modifier = Modifier.size(30.dp)
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 Spacer(Modifier.width(12.dp))

@@ -386,9 +386,9 @@ object WidgetBitmapFactory {
         val outerR = size * 0.45f
 
         if (isAutoMode) {
-            // Crisp circular light-neutral backing so the Auto gear-and-arrows icon pops on any theme
+            // Theme-matched circular backing with crisp tinted Auto (left-bars) icon
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xEEF4F7FB.toInt()
+                color = ColorUtils.setAlphaComponent(colors.surfaceElevated, 238)
             }
             canvas.drawCircle(cx, cy, outerR, bgPaint)
 
@@ -397,16 +397,22 @@ object WidgetBitmapFactory {
                 app.cadence.musicwidget.R.drawable.ic_auto_mode
             )
             if (autoBmp != null && !autoBmp.isRecycled) {
-                val iconR = size * 0.36f
+                val iconR = size * 0.27f
                 val dst = RectF(cx - iconR, cy - iconR, cx + iconR, cy + iconR)
-                canvas.drawBitmap(autoBmp, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    colorFilter = android.graphics.PorterDuffColorFilter(
+                        colors.textPrimary,
+                        PorterDuff.Mode.SRC_IN
+                    )
+                }
+                canvas.drawBitmap(autoBmp, null, dst, iconPaint)
                 autoBmp.recycle()
             }
 
             val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 3.5f
-                color = ColorUtils.setAlphaComponent(colors.accent, 210)
+                color = ColorUtils.setAlphaComponent(colors.accent, 215)
             }
             canvas.drawCircle(cx, cy, outerR - 1.5f, ringPaint)
             return out
