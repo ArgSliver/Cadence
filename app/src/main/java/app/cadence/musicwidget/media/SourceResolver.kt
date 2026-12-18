@@ -24,10 +24,15 @@ object SourceResolver {
         config: WidgetConfig,
         activeSessions: Map<String, MediaTrackState>,
         cachedTracks: Map<String, MediaTrackState>,
-        appLabelProvider: (String) -> String
+        appLabelProvider: (String) -> String,
+        allowedPredicate: (String) -> Boolean = { true }
     ): ResolvedPlaybackTarget {
         val pinnedPkg = config.pinnedPackageName
-        if (config.sourceMode == SourceSelectionMode.PINNED && !pinnedPkg.isNullOrBlank()) {
+        if (
+            config.sourceMode == SourceSelectionMode.PINNED &&
+            !pinnedPkg.isNullOrBlank() &&
+            allowedPredicate(pinnedPkg)
+        ) {
             val live = activeSessions[pinnedPkg]
             if (live != null) {
                 return ResolvedPlaybackTarget(
@@ -49,8 +54,8 @@ object SourceResolver {
             )
         }
 
-        // AUTO mode: pick highest priority active session
-        val activeList = activeSessions.values.toList()
+        // AUTO mode: pick highest priority active session among allowed apps
+        val activeList = activeSessions.values.filter { allowedPredicate(it.packageName) }
         val chosenLive = activeList
             .filter { it.isPlaying }
             .maxByOrNull { it.lastUpdatedWallMs }
@@ -73,7 +78,7 @@ object SourceResolver {
         }
 
         val lastCached = cachedTracks.values
-            .filter { it.title.isNotBlank() }
+            .filter { allowedPredicate(it.packageName) && it.title.isNotBlank() }
             .maxByOrNull { it.lastUpdatedWallMs }
             ?.copy(isPlaying = false, isBuffering = false, isActiveSession = false)
 
@@ -88,17 +93,18 @@ object SourceResolver {
 
     /**
      * Computes the ordered list of cycle candidates for 1-tap cycling on the top-right source button:
-     * null (AUTO) followed by deduplicated packages: active sessions -> favorite players -> cached tracks.
+     * null (AUTO) followed by deduplicated allowed packages: active sessions -> favorite players -> cached tracks.
      */
     fun buildCycleCandidates(
         activePackages: Collection<String>,
         favoritePackages: List<String>,
-        cachedPackages: Collection<String>
+        cachedPackages: Collection<String>,
+        allowedPredicate: (String) -> Boolean = { true }
     ): List<String?> {
         val ordered = LinkedHashSet<String>()
-        activePackages.filter { it.isNotBlank() }.forEach { ordered.add(it) }
-        favoritePackages.filter { it.isNotBlank() }.forEach { ordered.add(it) }
-        cachedPackages.filter { it.isNotBlank() }.forEach { ordered.add(it) }
+        activePackages.filter { it.isNotBlank() && allowedPredicate(it) }.forEach { ordered.add(it) }
+        favoritePackages.filter { it.isNotBlank() && allowedPredicate(it) }.forEach { ordered.add(it) }
+        cachedPackages.filter { it.isNotBlank() && allowedPredicate(it) }.forEach { ordered.add(it) }
         return buildList {
             add(null) // AUTO
             addAll(ordered)

@@ -73,10 +73,12 @@ class CadenceWidgetProvider : AppWidgetProvider() {
                 refreshSingle(context, appWidgetId)
             }
             ACTION_CYCLE_SOURCE -> {
+                val currentSettings = settingsRepo.settings.value
                 val candidates = SourceResolver.buildCycleCandidates(
                     activePackages = mediaRepo.activeSessions.value.keys,
-                    favoritePackages = settingsRepo.settings.value.favoritePlayerPackages,
-                    cachedPackages = mediaRepo.cachedTracks.value.keys
+                    favoritePackages = currentSettings.favoritePlayerPackages,
+                    cachedPackages = mediaRepo.cachedTracks.value.keys,
+                    allowedPredicate = { pkg -> currentSettings.isPackageAllowed(pkg) }
                 )
                 val (nextMode, nextPkg) = SourceResolver.nextSourceState(
                     currentMode = config.sourceMode,
@@ -125,8 +127,10 @@ class CadenceWidgetProvider : AppWidgetProvider() {
                 if (!MediaStateRepository.isNotificationListenerEnabled(context)) {
                     openMainApp(context)
                 } else {
+                    val currentSettings = settingsRepo.settings.value
                     val targetPkg = mediaRepo.resolveForConfig(config).effectivePackageName
                         ?: mediaRepo.activeSessions.value.values
+                            .filter { currentSettings.isPackageAllowed(it.packageName) }
                             .sortedByDescending { if (it.isPlaying) Long.MAX_VALUE else it.lastUpdatedWallMs }
                             .firstOrNull()?.packageName
                     if (!targetPkg.isNullOrBlank()) {

@@ -47,10 +47,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.cadence.musicwidget.data.SettingsRepository
 import app.cadence.musicwidget.media.InstalledPlayersScanner
 import app.cadence.musicwidget.media.MediaStateRepository
+import app.cadence.musicwidget.model.AppFilterMode
 import app.cadence.musicwidget.model.ExtraButtonAction
 import app.cadence.musicwidget.model.SourceSelectionMode
 import app.cadence.musicwidget.model.WidgetConfig
 import app.cadence.musicwidget.theme.ThemeEngine
+import app.cadence.musicwidget.ui.AppFilterSheetContent
 import app.cadence.musicwidget.ui.SourcePickerContent
 import app.cadence.musicwidget.ui.components.DeckCallbacks
 import app.cadence.musicwidget.ui.components.DeckPlaybackUiState
@@ -140,6 +142,7 @@ private fun CadenceRootApp(
     }
     var isImmersive by remember { mutableStateOf(false) }
     var showSourcePickerSheet by remember { mutableStateOf(false) }
+    var showAppFilterSheet by remember { mutableStateOf(false) }
     var sourcePickerTargetWidgetId by remember { mutableIntStateOf(SettingsRepository.GLOBAL_WIDGET_ID) }
     var hasNotificationAccess by remember {
         mutableStateOf(MediaStateRepository.isNotificationListenerEnabled(context))
@@ -176,11 +179,25 @@ private fun CadenceRootApp(
         settings.widgetConfigs[selectedTargetWidgetId] ?: settings.globalConfig
     }
 
-    // Resolve live playback for full-screen Deck & Studio
-    val activeTarget = remember(fullScreenConfig, activeSessions, cachedTracks) {
+    // Resolve live playback for full-screen Deck & Studio (recomputes instantly when app filter changes)
+    val activeTarget = remember(
+        fullScreenConfig,
+        activeSessions,
+        cachedTracks,
+        settings.appFilterMode,
+        settings.excludedPackages,
+        settings.includedPackages
+    ) {
         mediaRepo.resolveForConfig(fullScreenConfig)
     }
-    val studioTarget = remember(studioConfig, activeSessions, cachedTracks) {
+    val studioTarget = remember(
+        studioConfig,
+        activeSessions,
+        cachedTracks,
+        settings.appFilterMode,
+        settings.excludedPackages,
+        settings.includedPackages
+    ) {
         mediaRepo.resolveForConfig(studioConfig)
     }
 
@@ -394,7 +411,8 @@ private fun CadenceRootApp(
                     2 -> AppsSettingsScreen(
                         hasNotificationAccess = hasNotificationAccess,
                         isBridgeConnected = isBridgeConnected,
-                        activeSessionCount = activeSessions.size,
+                        activeSessions = activeSessions,
+                        cachedTracks = cachedTracks,
                         fullRenderCount = fullRenderCount,
                         partialTickCount = partialTickCount,
                         batteryMode = settings.batteryMode,
@@ -404,11 +422,42 @@ private fun CadenceRootApp(
                             InstalledPlayersScanner.resolveAppLabel(context, it)
                         },
                         favoriteCount = settings.favoritePlayerPackages.size,
+                        appFilterMode = settings.appFilterMode,
+                        excludedPackages = settings.excludedPackages,
+                        includedPackages = settings.includedPackages,
                         onSelectBatteryMode = { mode -> settingsRepo.setBatteryMode(mode) },
                         onToggleKeepScreenAwake = { awake -> settingsRepo.setKeepScreenAwakeFullscreen(awake) },
                         onOpenSourcePicker = {
                             sourcePickerTargetWidgetId = SettingsRepository.GLOBAL_WIDGET_ID
                             showSourcePickerSheet = true
+                        },
+                        onSelectAppFilterMode = { mode ->
+                            val seed = if (mode == AppFilterMode.INCLUDE_ONLY && settings.includedPackages.isEmpty()) {
+                                InstalledPlayersScanner.scanInstalledApps(
+                                    context = context,
+                                    activePackages = activeSessions.keys,
+                                    favoritePackages = settings.favoritePlayerPackages.toSet()
+                                ).filter { it.isDetectedMusicPlayer }.map { it.packageName }
+                            } else {
+                                emptyList()
+                            }
+                            settingsRepo.setAppFilterMode(mode, seed)
+                            mediaRepo.purgeDisallowedCachedTracks()
+                            CadenceWidgetUpdater.updateAllWidgets(context)
+                        },
+                        onToggleAppAllowed = { pkg, allowed ->
+                            settingsRepo.setPackageAllowed(pkg, allowed)
+                            if (!allowed) {
+                                mediaRepo.removeCachedTrack(pkg)
+                            } else {
+                                mediaRepo.refreshLiveArtIfAvailable(pkg)
+                            }
+                            CadenceWidgetUpdater.updateAllWidgets(context)
+                        },
+                        onOpenAppFilterSheet = { showAppFilterSheet = true },
+                        onClearRecentHistory = {
+                            mediaRepo.clearAllCachedTracks()
+                            CadenceWidgetUpdater.updateAllWidgets(context)
                         }
                     )
                 }
@@ -426,20 +475,76 @@ private fun CadenceRootApp(
                     currentMode = pickerConfig.sourceMode,
                     currentPinnedPackage = pickerConfig.pinnedPackageName,
                     activePackages = activeSessions.keys,
+                    cachedPackages = cachedTracks.keys,
                     favoritePackages = settings.favoritePlayerPackages.toSet(),
+                    appFilterMode = settings.appFilterMode,
+                    excludedPackages = settings.excludedPackages,
+                    includedPackages = settings.includedPackages,
                     onSelectAuto = {
                         settingsRepo.setWidgetSource(sourcePickerTargetWidgetId, SourceSelectionMode.AUTO, null)
                         CadenceWidgetUpdater.updateAllWidgets(context)
                         showSourcePickerSheet = false
                     },
                     onSelectPackage = { pkg ->
+                        settingsRepo.ensurePackageAllowed(pkg)
                         settingsRepo.ensureFavoritePlayer(pkg)
                         settingsRepo.setWidgetSource(sourcePickerTargetWidgetId, SourceSelectionMode.PINNED, pkg)
+                        mediaRepo.refreshLiveArtIfAvailable(pkg)
                         CadenceWidgetUpdater.updateAllWidgets(context)
                         showSourcePickerSheet = false
                     },
                     onToggleFavorite = { pkg ->
                         settingsRepo.toggleFavoritePlayer(pkg)
+                    },
+                    onToggleAppAllowed = { pkg, allowed ->
+                        settingsRepo.setPackageAllowed(pkg, allowed)
+                        if (!allowed) {
+                            mediaRepo.removeCachedTrack(pkg)
+                        } else {
+                            mediaRepo.refreshLiveArtIfAvailable(pkg)
+                        }
+                        CadenceWidgetUpdater.updateAllWidgets(context)
+                    }
+                )
+            }
+        }
+
+        if (showAppFilterSheet) {
+            ModalBottomSheet(onDismissRequest = { showAppFilterSheet = false }) {
+                AppFilterSheetContent(
+                    filterMode = settings.appFilterMode,
+                    excludedPackages = settings.excludedPackages,
+                    includedPackages = settings.includedPackages,
+                    activePackages = activeSessions.keys,
+                    cachedPackages = cachedTracks.keys,
+                    favoritePackages = settings.favoritePlayerPackages.toSet(),
+                    onSelectFilterMode = { mode, seed ->
+                        settingsRepo.setAppFilterMode(mode, seed)
+                        mediaRepo.purgeDisallowedCachedTracks()
+                        CadenceWidgetUpdater.updateAllWidgets(context)
+                    },
+                    onToggleAppAllowed = { pkg, allowed ->
+                        settingsRepo.setPackageAllowed(pkg, allowed)
+                        if (!allowed) {
+                            mediaRepo.removeCachedTrack(pkg)
+                        } else {
+                            mediaRepo.refreshLiveArtIfAvailable(pkg)
+                        }
+                        CadenceWidgetUpdater.updateAllWidgets(context)
+                    },
+                    onIncludeAllMusicApps = { musicPkgs ->
+                        settingsRepo.includePackages(musicPkgs)
+                        musicPkgs.forEach { mediaRepo.refreshLiveArtIfAvailable(it) }
+                        CadenceWidgetUpdater.updateAllWidgets(context)
+                    },
+                    onClearExcluded = {
+                        settingsRepo.clearExcludedPackages()
+                        activeSessions.keys.forEach { mediaRepo.refreshLiveArtIfAvailable(it) }
+                        CadenceWidgetUpdater.updateAllWidgets(context)
+                    },
+                    onClearRecentHistory = {
+                        mediaRepo.clearAllCachedTracks()
+                        CadenceWidgetUpdater.updateAllWidgets(context)
                     }
                 )
             }

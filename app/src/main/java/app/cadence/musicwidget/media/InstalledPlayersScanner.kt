@@ -29,7 +29,10 @@ object InstalledPlayersScanner {
     fun scanInstalledApps(
         context: Context,
         activePackages: Set<String>,
-        favoritePackages: Set<String>
+        favoritePackages: Set<String>,
+        cachedPackages: Set<String> = emptySet(),
+        extraTrackedPackages: Set<String> = emptySet(),
+        isAllowedPredicate: (String) -> Boolean = { true }
     ): List<InstalledAppInfo> {
         val pm = context.packageManager
         val selfPkg = context.packageName
@@ -61,7 +64,7 @@ object InstalledPlayersScanner {
             }
         }
 
-        // 4. All launchable apps (so user can pick Nori or any indie music client!)
+        // 4. All launchable apps (so user can pick Nori or block any browser/video app!)
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val launcherActivities = runCatching {
             pm.queryIntentActivities(launcherIntent, 0)
@@ -75,7 +78,6 @@ object InstalledPlayersScanner {
             val lowerPkg = pkg.lowercase()
             val lowerLabel = label.lowercase()
             val isMusic = pkg in detectedMusicPackages ||
-                pkg in activePackages ||
                 knownMusicKeywords.any { kw -> lowerPkg.contains(kw) || lowerLabel.contains(kw) }
 
             seen[pkg] = InstalledAppInfo(
@@ -83,26 +85,31 @@ object InstalledPlayersScanner {
                 label = label,
                 isDetectedMusicPlayer = isMusic,
                 isActiveSession = pkg in activePackages,
-                isFavorite = pkg in favoritePackages
+                isFavorite = pkg in favoritePackages,
+                isCachedRecent = pkg in cachedPackages,
+                isAllowed = isAllowedPredicate(pkg)
             )
         }
 
-        // Ensure active or favorite packages without launcher entries still show up
-        (activePackages + favoritePackages).forEach { pkg ->
+        // Ensure active, cached, favorite, or explicitly tracked packages without launcher entries still show up
+        (activePackages + cachedPackages + favoritePackages + extraTrackedPackages).forEach { pkg ->
             if (pkg != selfPkg && !seen.containsKey(pkg)) {
                 val label = resolveAppLabel(context, pkg)
                 seen[pkg] = InstalledAppInfo(
                     packageName = pkg,
                     label = label,
-                    isDetectedMusicPlayer = true,
+                    isDetectedMusicPlayer = pkg in detectedMusicPackages,
                     isActiveSession = pkg in activePackages,
-                    isFavorite = pkg in favoritePackages
+                    isFavorite = pkg in favoritePackages,
+                    isCachedRecent = pkg in cachedPackages,
+                    isAllowed = isAllowedPredicate(pkg)
                 )
             }
         }
 
         return seen.values.sortedWith(
             compareByDescending<InstalledAppInfo> { it.isActiveSession }
+                .thenByDescending { it.isCachedRecent }
                 .thenByDescending { it.isFavorite }
                 .thenByDescending { it.isDetectedMusicPlayer }
                 .thenBy { it.label.lowercase() }

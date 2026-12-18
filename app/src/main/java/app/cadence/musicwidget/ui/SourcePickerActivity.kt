@@ -46,6 +46,7 @@ class SourcePickerActivity : ComponentActivity() {
         setContent {
             val settings by settingsRepo.settings.collectAsState()
             val activeSessions by mediaRepo.activeSessions.collectAsState()
+            val cachedTracks by mediaRepo.cachedTracks.collectAsState()
             val config = if (appWidgetId == SettingsRepository.GLOBAL_WIDGET_ID) {
                 settings.globalConfig
             } else {
@@ -85,20 +86,35 @@ class SourcePickerActivity : ComponentActivity() {
                             currentMode = config.sourceMode,
                             currentPinnedPackage = config.pinnedPackageName,
                             activePackages = activeSessions.keys,
+                            cachedPackages = cachedTracks.keys,
                             favoritePackages = settings.favoritePlayerPackages.toSet(),
+                            appFilterMode = settings.appFilterMode,
+                            excludedPackages = settings.excludedPackages,
+                            includedPackages = settings.includedPackages,
                             onSelectAuto = {
                                 settingsRepo.setWidgetSource(appWidgetId, SourceSelectionMode.AUTO, null)
                                 CadenceWidgetUpdater.updateAllWidgets(this@SourcePickerActivity)
                                 finish()
                             },
                             onSelectPackage = { pkg ->
+                                settingsRepo.ensurePackageAllowed(pkg)
                                 settingsRepo.ensureFavoritePlayer(pkg)
                                 settingsRepo.setWidgetSource(appWidgetId, SourceSelectionMode.PINNED, pkg)
+                                mediaRepo.refreshLiveArtIfAvailable(pkg)
                                 CadenceWidgetUpdater.updateAllWidgets(this@SourcePickerActivity)
                                 finish()
                             },
                             onToggleFavorite = { pkg ->
                                 settingsRepo.toggleFavoritePlayer(pkg)
+                            },
+                            onToggleAppAllowed = { pkg, allowed ->
+                                settingsRepo.setPackageAllowed(pkg, allowed)
+                                if (!allowed) {
+                                    mediaRepo.removeCachedTrack(pkg)
+                                } else {
+                                    mediaRepo.refreshLiveArtIfAvailable(pkg)
+                                }
+                                CadenceWidgetUpdater.updateAllWidgets(this@SourcePickerActivity)
                             }
                         )
                     }

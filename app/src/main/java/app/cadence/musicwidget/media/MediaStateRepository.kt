@@ -113,29 +113,87 @@ class MediaStateRepository private constructor(private val appContext: Context) 
     }
 
     private fun mergeIntoCache(states: Collection<MediaTrackState>) {
+        val currentSettings = settingsRepo.settings.value
         val current = _cachedTracks.value.toMutableMap()
         var changed = false
         for (state in states) {
             if (state.title.isBlank()) continue
+            if (!currentSettings.isPackageAllowed(state.packageName)) continue
             current[state.packageName] = state.copy(isActiveSession = false)
             changed = true
         }
         if (changed) {
-            _cachedTracks.value = current
-            val records = current.mapValues { (_, s) ->
-                CachedTrackRecord(
-                    packageName = s.packageName,
-                    appLabel = s.appLabel,
-                    title = s.title,
-                    artist = s.artist,
-                    album = s.album,
-                    durationMs = s.durationMs,
-                    positionMs = s.currentPositionMs(SystemClock.elapsedRealtime()),
-                    lastUpdatedWallMs = s.lastUpdatedWallMs
-                )
-            }
-            settingsRepo.saveCachedTracks(records)
+            persistCachedTracksMap(current)
         }
+    }
+
+    fun removeCachedTrack(packageName: String) {
+        if (packageName.isBlank()) return
+        val current = _cachedTracks.value.toMutableMap()
+        val removed = current.remove(packageName) != null
+        artMemoryCache.remove(packageName)
+        runCatching { artFileFor(packageName).delete() }
+        if (removed) {
+            persistCachedTracksMap(current)
+        }
+    }
+
+    fun purgeDisallowedCachedTracks() {
+        val currentSettings = settingsRepo.settings.value
+        val current = _cachedTracks.value.toMutableMap()
+        val toRemove = current.keys.filter { !currentSettings.isPackageAllowed(it) }
+        if (toRemove.isEmpty()) return
+        for (pkg in toRemove) {
+            current.remove(pkg)
+            artMemoryCache.remove(pkg)
+            runCatching { artFileFor(pkg).delete() }
+        }
+        persistCachedTracksMap(current)
+    }
+
+    fun clearAllCachedTracks() {
+        val keys = _cachedTracks.value.keys.toList()
+        for (pkg in keys) {
+            if (!_activeSessions.value.containsKey(pkg)) {
+                artMemoryCache.remove(pkg)
+                runCatching { artFileFor(pkg).delete() }
+            }
+        }
+        persistCachedTracksMap(emptyMap())
+    }
+
+    fun refreshLiveArtIfAvailable(packageName: String) {
+        val controller = liveControllers[packageName] ?: return
+        val meta = controller.metadata ?: return
+        val bmp = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART)
+            ?: meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val newArtVersion = if (bmp != null) storeAlbumArt(packageName, bmp) else 0
+        val existing = _activeSessions.value[packageName]
+        if (existing != null) {
+            val updatedState = if (newArtVersion > 0) existing.copy(artVersion = newArtVersion) else existing
+            val map = _activeSessions.value.toMutableMap()
+            map[packageName] = updatedState
+            _activeSessions.value = map
+            mergeIntoCache(listOf(updatedState))
+        }
+    }
+
+    private fun persistCachedTracksMap(map: Map<String, MediaTrackState>) {
+        _cachedTracks.value = map
+        val records = map.mapValues { (_, s) ->
+            CachedTrackRecord(
+                packageName = s.packageName,
+                appLabel = s.appLabel,
+                title = s.title,
+                artist = s.artist,
+                album = s.album,
+                durationMs = s.durationMs,
+                positionMs = s.currentPositionMs(SystemClock.elapsedRealtime()),
+                lastUpdatedWallMs = s.lastUpdatedWallMs
+            )
+        }
+        settingsRepo.saveCachedTracks(records)
     }
 
     fun storeAlbumArt(packageName: String, rawBitmap: Bitmap?): Int {
@@ -182,16 +240,21 @@ class MediaStateRepository private constructor(private val appContext: Context) 
     }
 
     fun resolveForConfig(config: WidgetConfig): ResolvedPlaybackTarget {
+        val currentSettings = settingsRepo.settings.value
         return SourceResolver.resolveTarget(
             config = config,
             activeSessions = _activeSessions.value,
             cachedTracks = _cachedTracks.value,
-            appLabelProvider = { pkg -> InstalledPlayersScanner.resolveAppLabel(appContext, pkg) }
+            appLabelProvider = { pkg -> InstalledPlayersScanner.resolveAppLabel(appContext, pkg) },
+            allowedPredicate = { pkg -> currentSettings.isPackageAllowed(pkg) }
         )
     }
 
     fun isAnySessionPlaying(): Boolean {
-        return _activeSessions.value.values.any { it.isPlaying }
+        val currentSettings = settingsRepo.settings.value
+        return _activeSessions.value.values.any {
+            it.isPlaying && currentSettings.isPackageAllowed(it.packageName)
+        }
     }
 
     fun togglePlayPause(config: WidgetConfig) {

@@ -19,12 +19,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,20 +38,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.cadence.musicwidget.media.InstalledPlayersScanner
+import app.cadence.musicwidget.model.AppFilterMode
 import app.cadence.musicwidget.model.BatteryMode
+import app.cadence.musicwidget.model.InstalledAppInfo
+import app.cadence.musicwidget.model.MediaTrackState
 import app.cadence.musicwidget.model.SourceSelectionMode
+import app.cadence.musicwidget.ui.AppFilterToggleRow
 
 @Composable
 fun AppsSettingsScreen(
     hasNotificationAccess: Boolean,
     isBridgeConnected: Boolean,
-    activeSessionCount: Int,
+    activeSessions: Map<String, MediaTrackState>,
+    cachedTracks: Map<String, MediaTrackState>,
     fullRenderCount: Long,
     partialTickCount: Long,
     batteryMode: BatteryMode,
@@ -54,12 +66,51 @@ fun AppsSettingsScreen(
     currentSourceMode: SourceSelectionMode,
     currentPinnedLabel: String?,
     favoriteCount: Int,
+    appFilterMode: AppFilterMode,
+    excludedPackages: Set<String>,
+    includedPackages: Set<String>,
     onSelectBatteryMode: (BatteryMode) -> Unit,
     onToggleKeepScreenAwake: (Boolean) -> Unit,
     onOpenSourcePicker: () -> Unit,
+    onSelectAppFilterMode: (AppFilterMode) -> Unit,
+    onToggleAppAllowed: (String, Boolean) -> Unit,
+    onOpenAppFilterSheet: () -> Unit,
+    onClearRecentHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+
+    // Quick inline rows: active sessions, cached recent apps (like a browser that played once!), & excluded apps
+    val quickFilterApps = remember(activeSessions, cachedTracks, appFilterMode, excludedPackages, includedPackages) {
+        val orderedPkgs = LinkedHashSet<String>()
+        activeSessions.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { orderedPkgs.add(it.packageName) }
+        cachedTracks.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { orderedPkgs.add(it.packageName) }
+        when (appFilterMode) {
+            AppFilterMode.EXCLUDE_SELECTED -> excludedPackages.sorted().forEach { orderedPkgs.add(it) }
+            AppFilterMode.INCLUDE_ONLY -> includedPackages.sorted().forEach { orderedPkgs.add(it) }
+        }
+        orderedPkgs.take(6).map { pkg ->
+            val live = activeSessions[pkg]
+            val cached = cachedTracks[pkg]
+            val label = live?.appLabel?.takeIf { it.isNotBlank() }
+                ?: cached?.appLabel?.takeIf { it.isNotBlank() }
+                ?: InstalledPlayersScanner.resolveAppLabel(context, pkg)
+            val isAllowed = when (appFilterMode) {
+                AppFilterMode.EXCLUDE_SELECTED -> pkg !in excludedPackages
+                AppFilterMode.INCLUDE_ONLY -> pkg in includedPackages
+            }
+            val trackSubtitle = (live ?: cached)?.title?.takeIf { it.isNotBlank() }?.let { "Last: $it" }
+            InstalledAppInfo(
+                packageName = pkg,
+                label = label,
+                isDetectedMusicPlayer = false,
+                isActiveSession = live != null,
+                isFavorite = false,
+                isCachedRecent = cached != null,
+                isAllowed = isAllowed
+            ) to trackSubtitle
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -73,7 +124,7 @@ fun AppsSettingsScreen(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Manage music clients, permissions, and zero-idle battery efficiency.",
+                text = "Manage music clients, app include/exclude filters, permissions, and battery efficiency.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -111,7 +162,7 @@ fun AppsSettingsScreen(
                             Text(
                                 text = when {
                                     hasNotificationAccess && isBridgeConnected ->
-                                        "Connected · $activeSessionCount active media session(s) detected"
+                                        "Connected · ${activeSessions.size} active media session(s) detected"
                                     hasNotificationAccess ->
                                         "Permission granted · Waiting for Android to bind service"
                                     else ->
@@ -164,7 +215,102 @@ fun AppsSettingsScreen(
             }
         }
 
-        // 2. Music Clients & Top-Right Quick Switcher Management
+        // 2. App Filter (Include / Exclude Specific Apps)
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.FilterList,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "App Filter (Include / Exclude)",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = appFilterMode.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppFilterMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = appFilterMode == mode,
+                                onClick = { onSelectAppFilterMode(mode) },
+                                label = { Text(mode.shortName) }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    val summaryText = when (appFilterMode) {
+                        AppFilterMode.EXCLUDE_SELECTED ->
+                            if (excludedPackages.isEmpty()) "All apps allowed · 0 excluded"
+                            else "${excludedPackages.size} app(s) excluded from widgets & Auto mode"
+                        AppFilterMode.INCLUDE_ONLY ->
+                            if (includedPackages.isEmpty()) "No apps included yet — toggle your music apps on below"
+                            else "Only ${includedPackages.size} included app(s) will appear"
+                    }
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    if (quickFilterApps.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Active, Recent & Filtered Apps",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                        quickFilterApps.forEach { (appInfo, trackSubtitle) ->
+                            AppFilterToggleRow(
+                                app = appInfo,
+                                subtitleOverride = trackSubtitle,
+                                onToggleAllowed = { allowed -> onToggleAppAllowed(appInfo.packageName, allowed) }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = onOpenAppFilterSheet) {
+                            Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Manage All Apps")
+                        }
+                        if (cachedTracks.isNotEmpty()) {
+                            OutlinedButton(onClick = onClearRecentHistory) {
+                                Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Clear Recent")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Music Clients & Top-Right Quick Switcher Management
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),

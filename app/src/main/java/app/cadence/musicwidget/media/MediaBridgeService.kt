@@ -162,27 +162,37 @@ class MediaBridgeService : NotificationListenerService() {
             }
 
             controllersByPkg[pkg] = controller
-            statesByPkg[pkg] = buildTrackState(controller, storeArt = true)
+            val isAllowedInitially = settingsRepo.settings.value.isPackageAllowed(pkg)
+            statesByPkg[pkg] = buildTrackState(controller, storeArt = isAllowedInitially)
 
             val callback = object : MediaController.Callback() {
                 override fun onMetadataChanged(metadata: MediaMetadata?) {
-                    val state = buildTrackState(controller, storeArt = true)
+                    val allowed = settingsRepo.settings.value.isPackageAllowed(pkg)
+                    val state = buildTrackState(controller, storeArt = allowed)
                     mediaRepo.updateSingleSession(pkg, controller, state)
-                    CadenceWidgetUpdater.updateAllWidgets(applicationContext)
-                    evaluateProgressTicker()
+                    if (allowed) {
+                        CadenceWidgetUpdater.updateAllWidgets(applicationContext)
+                        evaluateProgressTicker()
+                    }
                 }
 
                 override fun onPlaybackStateChanged(playbackState: PlaybackState?) {
+                    val allowed = settingsRepo.settings.value.isPackageAllowed(pkg)
                     val state = buildTrackState(controller, storeArt = false)
                     mediaRepo.updateSingleSession(pkg, controller, state)
-                    CadenceWidgetUpdater.updateAllWidgets(applicationContext)
-                    evaluateProgressTicker()
+                    if (allowed) {
+                        CadenceWidgetUpdater.updateAllWidgets(applicationContext)
+                        evaluateProgressTicker()
+                    }
                 }
 
                 override fun onSessionDestroyed() {
+                    val allowed = settingsRepo.settings.value.isPackageAllowed(pkg)
                     mediaRepo.removeSession(pkg)
-                    CadenceWidgetUpdater.updateAllWidgets(applicationContext)
-                    evaluateProgressTicker()
+                    if (allowed) {
+                        CadenceWidgetUpdater.updateAllWidgets(applicationContext)
+                        evaluateProgressTicker()
+                    }
                 }
             }
             controller.registerCallback(callback, mainHandler)

@@ -338,8 +338,10 @@ object CadenceWidgetUpdater {
             actionPendingIntent(context, appWidgetId, CadenceWidgetProvider.ACTION_NEXT, 12)
         )
 
+        val currentSettings = settingsRepo.settings.value
         val effectiveOpenPkg = target.effectivePackageName
             ?: mediaRepo.activeSessions.value.values
+                .filter { currentSettings.isPackageAllowed(it.packageName) }
                 .sortedByDescending { if (it.isPlaying) Long.MAX_VALUE else it.lastUpdatedWallMs }
                 .firstOrNull()?.packageName
 

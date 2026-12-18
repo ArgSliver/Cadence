@@ -22,12 +22,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.cadence.musicwidget.media.InstalledPlayersScanner
+import app.cadence.musicwidget.model.AppFilterMode
 import app.cadence.musicwidget.model.InstalledAppInfo
 import app.cadence.musicwidget.model.SourceSelectionMode
 
@@ -60,25 +64,49 @@ fun SourcePickerContent(
     currentMode: SourceSelectionMode,
     currentPinnedPackage: String?,
     activePackages: Set<String>,
+    cachedPackages: Set<String> = emptySet(),
     favoritePackages: Set<String>,
+    appFilterMode: AppFilterMode = AppFilterMode.EXCLUDE_SELECTED,
+    excludedPackages: Set<String> = emptySet(),
+    includedPackages: Set<String> = emptySet(),
     onSelectAuto: () -> Unit,
     onSelectPackage: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
+    onToggleAppAllowed: ((String, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var showAllApps by remember { mutableStateOf(false) }
 
-    val installedApps = remember(activePackages, favoritePackages) {
-        InstalledPlayersScanner.scanInstalledApps(context, activePackages, favoritePackages)
+    val installedApps = remember(
+        activePackages,
+        cachedPackages,
+        favoritePackages,
+        appFilterMode,
+        excludedPackages,
+        includedPackages
+    ) {
+        InstalledPlayersScanner.scanInstalledApps(
+            context = context,
+            activePackages = activePackages,
+            favoritePackages = favoritePackages,
+            cachedPackages = cachedPackages,
+            extraTrackedPackages = excludedPackages + includedPackages,
+            isAllowedPredicate = { pkg ->
+                when (appFilterMode) {
+                    AppFilterMode.EXCLUDE_SELECTED -> pkg !in excludedPackages
+                    AppFilterMode.INCLUDE_ONLY -> pkg in includedPackages
+                }
+            }
+        )
     }
 
     val filteredApps = remember(installedApps, searchQuery, showAllApps) {
         val q = searchQuery.trim().lowercase()
         installedApps.filter { app ->
             val matchesFilter = showAllApps || q.isNotBlank() ||
-                app.isActiveSession || app.isFavorite || app.isDetectedMusicPlayer
+                app.isActiveSession || app.isCachedRecent || app.isFavorite || app.isDetectedMusicPlayer
             val matchesQuery = q.isBlank() ||
                 app.label.lowercase().contains(q) ||
                 app.packageName.lowercase().contains(q)
@@ -97,7 +125,7 @@ fun SourcePickerContent(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Follow whichever app is playing, or lock this deck to a single client (like Nori).",
+            text = "Follow playing apps, lock to one client, or tap the block icon to hide an app (like a browser).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -153,7 +181,7 @@ fun SourcePickerContent(
                         style = MaterialTheme.typography.bodyLarge
                     )
                     Text(
-                        text = "Automatically switches to whichever music app is active",
+                        text = "Automatically switches to whichever allowed music app is active",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -174,7 +202,7 @@ fun SourcePickerContent(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search apps (e.g. Nori, Spotify, Symfonium…)") },
+            placeholder = { Text("Search apps (e.g. Nori, Spotify, Firefox…)") },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
@@ -190,7 +218,7 @@ fun SourcePickerContent(
             FilterChip(
                 selected = !showAllApps,
                 onClick = { showAllApps = false },
-                label = { Text("Music Apps") }
+                label = { Text("Music & Recent") }
             )
             FilterChip(
                 selected = showAllApps,
@@ -214,7 +242,8 @@ fun SourcePickerContent(
                     app = app,
                     isSelected = isSelected,
                     onClick = { onSelectPackage(app.packageName) },
-                    onToggleFavorite = { onToggleFavorite(app.packageName) }
+                    onToggleFavorite = { onToggleFavorite(app.packageName) },
+                    onToggleAllowed = onToggleAppAllowed?.let { cb -> { cb(app.packageName, !app.isAllowed) } }
                 )
             }
             if (filteredApps.isEmpty()) {
@@ -232,7 +261,7 @@ fun SourcePickerContent(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Tap 'All Installed' above to lock any app on your device.",
+                            text = "Tap 'All Installed' above to lock or hide any app on your device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -248,12 +277,14 @@ private fun SourceAppRow(
     app: InstalledAppInfo,
     isSelected: Boolean,
     onClick: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    onToggleAllowed: (() -> Unit)?
 ) {
     val context = LocalContext.current
     val iconBitmap: Bitmap? = remember(app.packageName) {
         InstalledPlayersScanner.loadAppIconBitmap(context, app.packageName, 96)
     }
+    val contentAlpha = if (app.isAllowed) 1f else 0.52f
 
     Row(
         modifier = Modifier
@@ -274,13 +305,15 @@ private fun SourceAppRow(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
+                    .alpha(contentAlpha)
             )
         } else {
             Box(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .alpha(contentAlpha),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -289,7 +322,7 @@ private fun SourceAppRow(
 
         Spacer(Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).alpha(contentAlpha)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = app.label,
@@ -298,16 +331,40 @@ private fun SourceAppRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                if (app.isActiveSession) {
+                if (!app.isAllowed) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "HIDDEN",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                } else if (app.isActiveSession) {
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "LIVE",
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                } else if (app.isCachedRecent) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "RECENT",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
                             .padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
@@ -320,6 +377,21 @@ private fun SourceAppRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        if (onToggleAllowed != null) {
+            IconButton(onClick = onToggleAllowed) {
+                Icon(
+                    imageVector = if (app.isAllowed) Icons.Rounded.VisibilityOff else Icons.Rounded.Block,
+                    contentDescription = if (app.isAllowed) "Exclude app from Cadence" else "Re-include app in Cadence",
+                    tint = if (app.isAllowed) {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
 
         IconButton(onClick = onToggleFavorite) {
