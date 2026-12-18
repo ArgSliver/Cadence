@@ -78,6 +78,7 @@ fun SourcePickerContent(
     val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var showAllApps by remember { mutableStateOf(false) }
+    var sessionTouchedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val installedApps = remember(
         activePackages,
@@ -85,14 +86,15 @@ fun SourcePickerContent(
         favoritePackages,
         appFilterMode,
         excludedPackages,
-        includedPackages
+        includedPackages,
+        sessionTouchedPackages
     ) {
         InstalledPlayersScanner.scanInstalledApps(
             context = context,
             activePackages = activePackages,
             favoritePackages = favoritePackages,
             cachedPackages = cachedPackages,
-            extraTrackedPackages = excludedPackages + includedPackages,
+            extraTrackedPackages = excludedPackages + includedPackages + sessionTouchedPackages,
             isAllowedPredicate = { pkg ->
                 when (appFilterMode) {
                     AppFilterMode.EXCLUDE_SELECTED -> pkg !in excludedPackages
@@ -102,10 +104,12 @@ fun SourcePickerContent(
         )
     }
 
-    val filteredApps = remember(installedApps, searchQuery, showAllApps) {
+    val filteredApps = remember(installedApps, searchQuery, showAllApps, sessionTouchedPackages) {
         val q = searchQuery.trim().lowercase()
         installedApps.filter { app ->
             val matchesFilter = showAllApps || q.isNotBlank() ||
+                app.packageName in sessionTouchedPackages ||
+                !app.isAllowed ||
                 app.isActiveSession || app.isCachedRecent || app.isFavorite || app.isDetectedMusicPlayer
             val matchesQuery = q.isBlank() ||
                 app.label.lowercase().contains(q) ||
@@ -243,7 +247,12 @@ fun SourcePickerContent(
                     isSelected = isSelected,
                     onClick = { onSelectPackage(app.packageName) },
                     onToggleFavorite = { onToggleFavorite(app.packageName) },
-                    onToggleAllowed = onToggleAppAllowed?.let { cb -> { cb(app.packageName, !app.isAllowed) } }
+                    onToggleAllowed = onToggleAppAllowed?.let { cb ->
+                        {
+                            sessionTouchedPackages = sessionTouchedPackages + app.packageName
+                            cb(app.packageName, !app.isAllowed)
+                        }
+                    }
                 )
             }
             if (filteredApps.isEmpty()) {

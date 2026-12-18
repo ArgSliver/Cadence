@@ -73,9 +73,12 @@ fun AppFilterSheetContent(
     var searchQuery by remember { mutableStateOf("") }
     // 0 = Recent & Music, 1 = All Installed, 2 = Excluded/Included
     var selectedFilterTab by remember { mutableIntStateOf(0) }
+    var sessionTouchedPackages by remember(selectedFilterTab, filterMode) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
 
-    val trackedPackages = remember(excludedPackages, includedPackages) {
-        excludedPackages + includedPackages
+    val trackedPackages = remember(excludedPackages, includedPackages, sessionTouchedPackages) {
+        excludedPackages + includedPackages + sessionTouchedPackages
     }
 
     val installedApps = remember(
@@ -104,21 +107,28 @@ fun AppFilterSheetContent(
         installedApps.filter { it.isDetectedMusicPlayer }.map { it.packageName }
     }
 
-    val filteredApps = remember(installedApps, searchQuery, selectedFilterTab, filterMode) {
+    val filteredApps = remember(
+        installedApps,
+        searchQuery,
+        selectedFilterTab,
+        filterMode,
+        sessionTouchedPackages
+    ) {
         val q = searchQuery.trim().lowercase()
         installedApps.filter { app ->
             val matchesQuery = q.isBlank() ||
                 app.label.lowercase().contains(q) ||
                 app.packageName.lowercase().contains(q)
+            val isTouched = app.packageName in sessionTouchedPackages
             val matchesTab = if (q.isNotBlank()) {
                 true
             } else {
                 when (selectedFilterTab) {
-                    0 -> app.isActiveSession || app.isCachedRecent || app.isFavorite ||
+                    0 -> isTouched || app.isActiveSession || app.isCachedRecent || app.isFavorite ||
                         app.isDetectedMusicPlayer || !app.isAllowed ||
                         (filterMode == AppFilterMode.INCLUDE_ONLY && app.isAllowed)
                     1 -> true
-                    else -> when (filterMode) {
+                    else -> isTouched || when (filterMode) {
                         AppFilterMode.EXCLUDE_SELECTED -> !app.isAllowed
                         AppFilterMode.INCLUDE_ONLY -> app.isAllowed
                     }
@@ -210,7 +220,10 @@ fun AppFilterSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (filterMode == AppFilterMode.EXCLUDE_SELECTED && excludedPackages.isNotEmpty()) {
-                TextButton(onClick = onClearExcluded) {
+                TextButton(onClick = {
+                    sessionTouchedPackages = emptySet()
+                    onClearExcluded()
+                }) {
                     Text("Unblock All")
                 }
             } else if (filterMode == AppFilterMode.INCLUDE_ONLY && detectedMusicPackages.isNotEmpty()) {
@@ -220,7 +233,10 @@ fun AppFilterSheetContent(
             }
             if (cachedPackages.isNotEmpty()) {
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onClearRecentHistory) {
+                TextButton(onClick = {
+                    sessionTouchedPackages = emptySet()
+                    onClearRecentHistory()
+                }) {
                     Text("Clear Recent Cache")
                 }
             }
@@ -236,7 +252,10 @@ fun AppFilterSheetContent(
             items(filteredApps, key = { it.packageName }) { app ->
                 AppFilterToggleRow(
                     app = app,
-                    onToggleAllowed = { allowed -> onToggleAppAllowed(app.packageName, allowed) }
+                    onToggleAllowed = { allowed ->
+                        sessionTouchedPackages = sessionTouchedPackages + app.packageName
+                        onToggleAppAllowed(app.packageName, allowed)
+                    }
                 )
             }
             if (filteredApps.isEmpty()) {

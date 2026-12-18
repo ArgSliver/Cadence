@@ -38,7 +38,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,17 +82,27 @@ fun AppsSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var sessionPinnedPackages by remember { mutableStateOf<List<String>>(emptyList()) }
 
-    // Quick inline rows: active sessions, cached recent apps (like a browser that played once!), & excluded apps
-    val quickFilterApps = remember(activeSessions, cachedTracks, appFilterMode, excludedPackages, includedPackages) {
+    // Quick inline rows: active sessions, cached recent apps (like a browser that played once!), & filtered apps.
+    // Preserves toggled rows in place during this visit so toggling OFF -> back ON never makes a row vanish under your finger.
+    val quickFilterApps = remember(
+        activeSessions,
+        cachedTracks,
+        appFilterMode,
+        excludedPackages,
+        includedPackages,
+        sessionPinnedPackages
+    ) {
         val orderedPkgs = LinkedHashSet<String>()
+        sessionPinnedPackages.forEach { orderedPkgs.add(it) }
         activeSessions.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { orderedPkgs.add(it.packageName) }
         cachedTracks.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { orderedPkgs.add(it.packageName) }
         when (appFilterMode) {
             AppFilterMode.EXCLUDE_SELECTED -> excludedPackages.sorted().forEach { orderedPkgs.add(it) }
             AppFilterMode.INCLUDE_ONLY -> includedPackages.sorted().forEach { orderedPkgs.add(it) }
         }
-        orderedPkgs.take(6).map { pkg ->
+        orderedPkgs.take(8).map { pkg ->
             val live = activeSessions[pkg]
             val cached = cachedTracks[pkg]
             val label = live?.appLabel?.takeIf { it.isNotBlank() }
@@ -249,7 +262,10 @@ fun AppsSettingsScreen(
                         AppFilterMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = appFilterMode == mode,
-                                onClick = { onSelectAppFilterMode(mode) },
+                                onClick = {
+                                    sessionPinnedPackages = emptyList()
+                                    onSelectAppFilterMode(mode)
+                                },
                                 label = { Text(mode.shortName) }
                             )
                         }
@@ -286,7 +302,11 @@ fun AppsSettingsScreen(
                             AppFilterToggleRow(
                                 app = appInfo,
                                 subtitleOverride = trackSubtitle,
-                                onToggleAllowed = { allowed -> onToggleAppAllowed(appInfo.packageName, allowed) }
+                                onToggleAllowed = { allowed ->
+                                    val currentOrder = quickFilterApps.map { it.first.packageName }
+                                    sessionPinnedPackages = (sessionPinnedPackages + currentOrder + appInfo.packageName).distinct()
+                                    onToggleAppAllowed(appInfo.packageName, allowed)
+                                }
                             )
                         }
                     }
@@ -299,7 +319,10 @@ fun AppsSettingsScreen(
                             Text("Manage All Apps")
                         }
                         if (cachedTracks.isNotEmpty()) {
-                            OutlinedButton(onClick = onClearRecentHistory) {
+                            OutlinedButton(onClick = {
+                                sessionPinnedPackages = emptyList()
+                                onClearRecentHistory()
+                            }) {
                                 Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Clear Recent")
