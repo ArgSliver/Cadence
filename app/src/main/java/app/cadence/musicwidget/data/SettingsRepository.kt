@@ -2,7 +2,6 @@ package app.cadence.musicwidget.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import app.cadence.musicwidget.model.AppFilterMode
 import app.cadence.musicwidget.model.AppSettings
 import app.cadence.musicwidget.model.BatteryMode
 import app.cadence.musicwidget.model.CachedTrackRecord
@@ -107,49 +106,36 @@ class SettingsRepository private constructor(context: Context) {
         }
     }
 
-    fun setAppFilterMode(mode: AppFilterMode, seedIncludedPackages: Collection<String> = emptyList()) {
+    fun recordRecentMediaPackages(packages: Collection<String>) {
+        val clean = packages.filter { it.isNotBlank() }
+        if (clean.isEmpty()) return
         val current = _settings.value
-        if (current.appFilterMode == mode) return
-        val updatedIncluded = if (mode == AppFilterMode.INCLUDE_ONLY && current.includedPackages.isEmpty()) {
-            // Seed allowlist with already-starred/pinned/suggested music players (excluding blocked ones)
-            val pinnedPkgs = buildList {
-                current.globalConfig.pinnedPackageName?.let { add(it) }
-                current.widgetConfigs.values.mapNotNullTo(this) { it.pinnedPackageName }
-            }
-            (current.favoritePlayerPackages + pinnedPkgs + seedIncludedPackages)
-                .filter { it.isNotBlank() && it !in current.excludedPackages }
-                .toSet()
-        } else {
-            current.includedPackages
+        val merged = LinkedHashSet<String>()
+        clean.forEach { merged.add(it) }
+        current.recentMediaPackages.forEach { merged.add(it) }
+        val updatedList = merged.take(24)
+        if (updatedList != current.recentMediaPackages) {
+            saveSettings(current.copy(recentMediaPackages = updatedList))
         }
-        val next = current.copy(
-            appFilterMode = mode,
-            includedPackages = updatedIncluded
-        )
-        saveSettings(unpinDisallowedWidgets(next))
     }
 
     fun setPackageAllowed(packageName: String, allowed: Boolean) {
         if (packageName.isBlank()) return
         val current = _settings.value
-        val updated = when (current.appFilterMode) {
-            AppFilterMode.EXCLUDE_SELECTED -> {
-                val nextExcluded = if (allowed) {
-                    current.excludedPackages - packageName
-                } else {
-                    current.excludedPackages + packageName
-                }
-                current.copy(excludedPackages = nextExcluded)
-            }
-            AppFilterMode.INCLUDE_ONLY -> {
-                val nextIncluded = if (allowed) {
-                    current.includedPackages + packageName
-                } else {
-                    current.includedPackages - packageName
-                }
-                current.copy(includedPackages = nextIncluded)
-            }
+        val nextExcluded = if (allowed) {
+            current.excludedPackages - packageName
+        } else {
+            current.excludedPackages + packageName
         }
+        // Keep toggled package in recentMediaPackages so turning it OFF then back ON never makes it disappear
+        val mergedRecent = buildList {
+            add(packageName)
+            current.recentMediaPackages.forEach { if (it != packageName) add(it) }
+        }.take(24)
+        val updated = current.copy(
+            excludedPackages = nextExcluded,
+            recentMediaPackages = mergedRecent
+        )
         saveSettings(if (allowed) updated else unpinDisallowedWidgets(updated))
     }
 
@@ -159,21 +145,12 @@ class SettingsRepository private constructor(context: Context) {
         }
     }
 
-    fun includePackages(packages: Collection<String>) {
+    fun clearRecentMediaPackages(keepActivePackages: Set<String>) {
         val current = _settings.value
-        val clean = packages.filter { it.isNotBlank() }.toSet()
-        if (clean.isEmpty()) return
-        val updated = when (current.appFilterMode) {
-            AppFilterMode.EXCLUDE_SELECTED -> current.copy(excludedPackages = current.excludedPackages - clean)
-            AppFilterMode.INCLUDE_ONLY -> current.copy(includedPackages = current.includedPackages + clean)
+        val kept = current.recentMediaPackages.filter { it in keepActivePackages || it in current.excludedPackages }
+        if (kept != current.recentMediaPackages) {
+            saveSettings(current.copy(recentMediaPackages = kept))
         }
-        saveSettings(updated)
-    }
-
-    fun clearExcludedPackages() {
-        val current = _settings.value
-        if (current.excludedPackages.isEmpty()) return
-        saveSettings(current.copy(excludedPackages = emptySet()))
     }
 
     private fun unpinDisallowedWidgets(settings: AppSettings): AppSettings {

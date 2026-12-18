@@ -52,7 +52,13 @@ class MediaStateRepository private constructor(private val appContext: Context) 
     val fullRenderCount: StateFlow<Long> = _fullRenderCount.asStateFlow()
 
     private fun loadInitialCachedTracks(): Map<String, MediaTrackState> {
-        return settingsRepo.loadCachedTracks().mapValues { (_, rec) ->
+        val cached = settingsRepo.loadCachedTracks()
+        if (cached.isNotEmpty()) {
+            settingsRepo.recordRecentMediaPackages(
+                cached.values.sortedByDescending { it.lastUpdatedWallMs }.map { it.packageName }
+            )
+        }
+        return cached.mapValues { (_, rec) ->
             MediaTrackState(
                 packageName = rec.packageName,
                 appLabel = rec.appLabel,
@@ -93,6 +99,7 @@ class MediaStateRepository private constructor(private val appContext: Context) 
         liveControllers.clear()
         liveControllers.putAll(controllersByPkg)
         _activeSessions.value = statesByPkg
+        settingsRepo.recordRecentMediaPackages(statesByPkg.keys)
         mergeIntoCache(statesByPkg.values)
     }
 
@@ -101,6 +108,7 @@ class MediaStateRepository private constructor(private val appContext: Context) 
         val updated = _activeSessions.value.toMutableMap()
         updated[pkg] = state
         _activeSessions.value = updated
+        settingsRepo.recordRecentMediaPackages(listOf(pkg))
         mergeIntoCache(listOf(state))
     }
 

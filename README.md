@@ -33,10 +33,9 @@ Cadence is a 100% offline, battery-optimized, open-source (MIT) Android music di
   - **Auto Mode** displays the dedicated Auto icon in the top-right corner and automatically follows whichever allowed music client is playing.
   - **Pinned Mode** locks any widget (or the full-screen deck) to a single client (e.g., *Nori only*) and displays that app's real launcher icon with an accent lock ring — even while other media apps play.
   - Configurable between **1-Tap Cycle** (`Auto → Active/Starred Apps`) and **Quick Picker**.
-- **App Filter (Include / Exclude Specific Apps)**:
-  - **Exclude Mode (Blocklist)**: Toggle off any noisy app (like a web browser, Reddit, or video player) to hide it from Auto mode, 1-tap cycling, and widgets — and immediately clear its cached track.
-  - **Include Only (Allowlist)**: Restrict Cadence so *only* your explicitly enabled music players ever appear.
-  - One-tap **Clear Recent** clears stale idle history without changing your app rules.
+- **Simple App Filter**:
+  - Recently used media apps appear automatically in **Sources → App Filter** with a simple ON/OFF switch so you can hide noisy apps (like web browsers or video apps) and clear their cached track immediately.
+  - Shows your allowed apps up top with a clean collapsible **Turned Off** dropdown underneath to keep the settings page compact, plus 1-tap **Clear Recent**.
 - **Tap Widget to Open Active Player**: Tapping the widget opens whichever music app is currently open/playing (or your pinned player), while dedicated transport buttons control Play/Pause, Skip, and Seek directly from the home screen.
 - **Deep Customization, Responsive Auto-Scale & Offline Theming**:
   - 9 built-in themes: **Album Dynamic** (offline palette extraction from current cover art), **Material You**, **AMOLED Pitch**, **Nord Frost**, **Catppuccin Mocha**, **Gruvbox Retro**, **Tokyo Night**, **Paper Light**, and **Custom Palette**.

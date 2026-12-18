@@ -88,9 +88,7 @@ class SourcePickerActivity : ComponentActivity() {
                             activePackages = activeSessions.keys,
                             cachedPackages = cachedTracks.keys,
                             favoritePackages = settings.favoritePlayerPackages.toSet(),
-                            appFilterMode = settings.appFilterMode,
                             excludedPackages = settings.excludedPackages,
-                            includedPackages = settings.includedPackages,
                             onSelectAuto = {
                                 settingsRepo.setWidgetSource(appWidgetId, SourceSelectionMode.AUTO, null)
                                 CadenceWidgetUpdater.updateAllWidgets(this@SourcePickerActivity)

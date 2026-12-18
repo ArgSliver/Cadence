@@ -1,10 +1,15 @@
 package app.cadence.musicwidget.ui.screens
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,19 +21,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +43,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,17 +51,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.cadence.musicwidget.media.InstalledPlayersScanner
-import app.cadence.musicwidget.model.AppFilterMode
 import app.cadence.musicwidget.model.BatteryMode
 import app.cadence.musicwidget.model.InstalledAppInfo
 import app.cadence.musicwidget.model.MediaTrackState
 import app.cadence.musicwidget.model.SourceSelectionMode
-import app.cadence.musicwidget.ui.AppFilterToggleRow
 
 @Composable
 fun AppsSettingsScreen(
@@ -69,61 +78,40 @@ fun AppsSettingsScreen(
     currentSourceMode: SourceSelectionMode,
     currentPinnedLabel: String?,
     favoriteCount: Int,
-    appFilterMode: AppFilterMode,
+    recentMediaPackages: List<String>,
     excludedPackages: Set<String>,
-    includedPackages: Set<String>,
     onSelectBatteryMode: (BatteryMode) -> Unit,
     onToggleKeepScreenAwake: (Boolean) -> Unit,
     onOpenSourcePicker: () -> Unit,
-    onSelectAppFilterMode: (AppFilterMode) -> Unit,
     onToggleAppAllowed: (String, Boolean) -> Unit,
-    onOpenAppFilterSheet: () -> Unit,
     onClearRecentHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var sessionPinnedPackages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showTurnedOffDropdown by remember { mutableStateOf(false) }
 
-    // Quick inline rows: active sessions, cached recent apps (like a browser that played once!), & filtered apps.
-    // Preserves toggled rows in place during this visit so toggling OFF -> back ON never makes a row vanish under your finger.
-    val quickFilterApps = remember(
-        activeSessions,
-        cachedTracks,
-        appFilterMode,
-        excludedPackages,
-        includedPackages,
-        sessionPinnedPackages
-    ) {
-        val orderedPkgs = LinkedHashSet<String>()
-        sessionPinnedPackages.forEach { orderedPkgs.add(it) }
-        activeSessions.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { orderedPkgs.add(it.packageName) }
-        cachedTracks.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { orderedPkgs.add(it.packageName) }
-        when (appFilterMode) {
-            AppFilterMode.EXCLUDE_SELECTED -> excludedPackages.sorted().forEach { orderedPkgs.add(it) }
-            AppFilterMode.INCLUDE_ONLY -> includedPackages.sorted().forEach { orderedPkgs.add(it) }
-        }
-        orderedPkgs.take(8).map { pkg ->
-            val live = activeSessions[pkg]
-            val cached = cachedTracks[pkg]
-            val label = live?.appLabel?.takeIf { it.isNotBlank() }
-                ?: cached?.appLabel?.takeIf { it.isNotBlank() }
-                ?: InstalledPlayersScanner.resolveAppLabel(context, pkg)
-            val isAllowed = when (appFilterMode) {
-                AppFilterMode.EXCLUDE_SELECTED -> pkg !in excludedPackages
-                AppFilterMode.INCLUDE_ONLY -> pkg in includedPackages
-            }
-            val trackSubtitle = (live ?: cached)?.title?.takeIf { it.isNotBlank() }?.let { "Last: $it" }
-            InstalledAppInfo(
-                packageName = pkg,
-                label = label,
-                isDetectedMusicPlayer = false,
-                isActiveSession = live != null,
-                isFavorite = false,
-                isCachedRecent = cached != null,
-                isAllowed = isAllowed
-            ) to trackSubtitle
+    // Build clean lists of Allowed (recently used / active) and Turned Off apps
+    val allowedApps = remember(activeSessions, cachedTracks, recentMediaPackages, excludedPackages) {
+        val ordered = LinkedHashSet<String>()
+        activeSessions.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { ordered.add(it.packageName) }
+        cachedTracks.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { ordered.add(it.packageName) }
+        recentMediaPackages.forEach { ordered.add(it) }
+        ordered.filter { it !in excludedPackages }.map { pkg ->
+            buildAppRowModel(context, pkg, activeSessions[pkg], cachedTracks[pkg], isAllowed = true)
         }
     }
+
+    val turnedOffApps = remember(activeSessions, cachedTracks, recentMediaPackages, excludedPackages) {
+        val ordered = LinkedHashSet<String>()
+        recentMediaPackages.filter { it in excludedPackages }.forEach { ordered.add(it) }
+        excludedPackages.sorted().forEach { ordered.add(it) }
+        ordered.map { pkg ->
+            buildAppRowModel(context, pkg, activeSessions[pkg], cachedTracks[pkg], isAllowed = false)
+        }
+    }
+
+    val canClearRecent = cachedTracks.isNotEmpty() ||
+        recentMediaPackages.any { it !in activeSessions && it !in excludedPackages }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -137,7 +125,7 @@ fun AppsSettingsScreen(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Manage music clients, app include/exclude filters, permissions, and battery efficiency.",
+                text = "Manage recent media apps, permissions, and zero-idle battery efficiency.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -228,7 +216,7 @@ fun AppsSettingsScreen(
             }
         }
 
-        // 2. App Filter (Include / Exclude Specific Apps)
+        // 2. Simple App Filter Card (Allowed Recent Apps + Collapsible Turned Off Dropdown)
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -236,7 +224,10 @@ fun AppsSettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.FilterList,
                             contentDescription = null,
@@ -244,88 +235,94 @@ fun AppsSettingsScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "App Filter (Include / Exclude)",
+                            text = "App Filter",
                             fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (canClearRecent) {
+                            TextButton(
+                                onClick = onClearRecentHistory,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text("Clear Recent", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(4.dp))
+
                     Text(
-                        text = appFilterMode.description,
+                        text = "Recently used media apps show up here. Toggle off any app (like a browser) to hide it from your widgets.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Spacer(Modifier.height(10.dp))
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppFilterMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = appFilterMode == mode,
-                                onClick = {
-                                    sessionPinnedPackages = emptyList()
-                                    onSelectAppFilterMode(mode)
-                                },
-                                label = { Text(mode.shortName) }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(6.dp))
-
-                    val summaryText = when (appFilterMode) {
-                        AppFilterMode.EXCLUDE_SELECTED ->
-                            if (excludedPackages.isEmpty()) "All apps allowed · 0 excluded"
-                            else "${excludedPackages.size} app(s) excluded from widgets & Auto mode"
-                        AppFilterMode.INCLUDE_ONLY ->
-                            if (includedPackages.isEmpty()) "No apps included yet — toggle your music apps on below"
-                            else "Only ${includedPackages.size} included app(s) will appear"
-                    }
-                    Text(
-                        text = summaryText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    if (quickFilterApps.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Active, Recent & Filtered Apps",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-                        quickFilterApps.forEach { (appInfo, trackSubtitle) ->
-                            AppFilterToggleRow(
+                    if (allowedApps.isNotEmpty()) {
+                        allowedApps.forEach { (appInfo, trackSubtitle) ->
+                            SimpleAppFilterRow(
                                 app = appInfo,
                                 subtitleOverride = trackSubtitle,
-                                onToggleAllowed = { allowed ->
-                                    val currentOrder = quickFilterApps.map { it.first.packageName }
-                                    sessionPinnedPackages = (sessionPinnedPackages + currentOrder + appInfo.packageName).distinct()
-                                    onToggleAppAllowed(appInfo.packageName, allowed)
-                                }
+                                onToggleAllowed = { allowed -> onToggleAppAllowed(appInfo.packageName, allowed) }
                             )
                         }
+                    } else {
+                        Text(
+                            text = if (turnedOffApps.isEmpty()) {
+                                "Play audio in any app and it will appear here so you can toggle it on or off."
+                            } else {
+                                "No active allowed apps right now."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
                     }
 
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = onOpenAppFilterSheet) {
-                            Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                    // Collapsible Dropdown for Turned-Off Apps
+                    if (turnedOffApps.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        Spacer(Modifier.height(4.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showTurnedOffDropdown = !showTurnedOffDropdown }
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(Modifier.width(8.dp))
-                            Text("Manage All Apps")
+                            Text(
+                                text = "Turned Off (${turnedOffApps.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = if (showTurnedOffDropdown) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (showTurnedOffDropdown) "Collapse turned off apps" else "Show turned off apps",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        if (cachedTracks.isNotEmpty()) {
-                            OutlinedButton(onClick = {
-                                sessionPinnedPackages = emptyList()
-                                onClearRecentHistory()
-                            }) {
-                                Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Clear Recent")
+
+                        AnimatedVisibility(visible = showTurnedOffDropdown) {
+                            Column {
+                                turnedOffApps.forEach { (appInfo, _) ->
+                                    SimpleAppFilterRow(
+                                        app = appInfo,
+                                        subtitleOverride = null,
+                                        onToggleAllowed = { allowed -> onToggleAppAllowed(appInfo.packageName, allowed) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -371,7 +368,7 @@ fun AppsSettingsScreen(
             }
         }
 
-        // 3. Battery Optimization Engine
+        // 4. Battery Optimization Engine
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -459,7 +456,7 @@ fun AppsSettingsScreen(
             }
         }
 
-        // 4. FOSS & 100% Offline Guarantee
+        // 5. FOSS & 100% Offline Guarantee
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -492,5 +489,113 @@ fun AppsSettingsScreen(
                 }
             }
         }
+    }
+}
+
+private fun buildAppRowModel(
+    context: android.content.Context,
+    pkg: String,
+    live: MediaTrackState?,
+    cached: MediaTrackState?,
+    isAllowed: Boolean
+): Pair<InstalledAppInfo, String?> {
+    val label = live?.appLabel?.takeIf { it.isNotBlank() }
+        ?: cached?.appLabel?.takeIf { it.isNotBlank() }
+        ?: InstalledPlayersScanner.resolveAppLabel(context, pkg)
+    val subtitle = (live ?: cached)?.title?.takeIf { it.isNotBlank() }?.let { "Last: $it" }
+    return InstalledAppInfo(
+        packageName = pkg,
+        label = label,
+        isDetectedMusicPlayer = false,
+        isActiveSession = live != null,
+        isFavorite = false,
+        isCachedRecent = cached != null,
+        isAllowed = isAllowed
+    ) to subtitle
+}
+
+@Composable
+private fun SimpleAppFilterRow(
+    app: InstalledAppInfo,
+    subtitleOverride: String?,
+    onToggleAllowed: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val iconBitmap: Bitmap? = remember(app.packageName) {
+        InstalledPlayersScanner.loadAppIconBitmap(context, app.packageName, 96)
+    }
+    val rowAlpha = if (app.isAllowed) 1f else 0.58f
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onToggleAllowed(!app.isAllowed) }
+            .padding(horizontal = 4.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (iconBitmap != null && !iconBitmap.isRecycled) {
+            Image(
+                bitmap = iconBitmap.asImageBitmap(),
+                contentDescription = app.label,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .alpha(rowAlpha)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .alpha(rowAlpha),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        Spacer(Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f).alpha(rowAlpha)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = app.label,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (app.isAllowed && app.isActiveSession) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "LIVE",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Text(
+                text = subtitleOverride ?: app.packageName,
+                style = MaterialTheme.typography.bodySmall,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        Switch(
+            checked = app.isAllowed,
+            onCheckedChange = onToggleAllowed
+        )
     }
 }

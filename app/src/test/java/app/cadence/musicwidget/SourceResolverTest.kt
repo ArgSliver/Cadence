@@ -262,13 +262,13 @@ class SourceResolverTest {
     }
 
     @Test
-    fun excludeModeHidesBlockedBrowserFromLiveCachedPinnedAndCycle() {
+    fun turnedOffBrowserIsHiddenFromLiveCachedPinnedAndCycle() {
         val browser = track("org.mozilla.firefox", "Firefox", "Random Web Video", isPlaying = true, updatedMs = 9000L)
         val nori = track("app.nori.music", "Nori", "Favorite Song", isPlaying = false, updatedMs = 2000L)
 
         val settings = app.cadence.musicwidget.model.AppSettings(
-            appFilterMode = app.cadence.musicwidget.model.AppFilterMode.EXCLUDE_SELECTED,
-            excludedPackages = setOf("org.mozilla.firefox")
+            excludedPackages = setOf("org.mozilla.firefox"),
+            recentMediaPackages = listOf("org.mozilla.firefox", "app.nori.music")
         )
         assertFalse(settings.isPackageAllowed("org.mozilla.firefox"))
         assertTrue(settings.isPackageAllowed("app.nori.music"))
@@ -283,7 +283,7 @@ class SourceResolverTest {
         assertEquals("app.nori.music", autoResolved.effectivePackageName)
         assertEquals("Favorite Song", autoResolved.track?.title)
 
-        // Even if a widget was previously pinned to the blocked browser, it falls back safely
+        // Even if a widget was previously pinned to the turned-off browser, it falls back safely
         val pinnedBlocked = SourceResolver.resolveTarget(
             config = WidgetConfig(sourceMode = SourceSelectionMode.PINNED, pinnedPackageName = "org.mozilla.firefox"),
             activeSessions = mapOf(browser.packageName to browser),
@@ -304,28 +304,15 @@ class SourceResolverTest {
     }
 
     @Test
-    fun includeOnlyModeOnlyAllowsExplicitlyIncludedAppsAndSerializesCleanly() {
-        val browser = track("com.android.chrome", "Chrome", "News Clip", isPlaying = true, updatedMs = 9000L)
-        val nori = track("app.nori.music", "Nori", "Album Track", isPlaying = false, updatedMs = 3000L)
-
+    fun appSettingsExcludedAndRecentMediaPackagesRoundTripThroughJson() {
         val settings = app.cadence.musicwidget.model.AppSettings(
-            appFilterMode = app.cadence.musicwidget.model.AppFilterMode.INCLUDE_ONLY,
-            includedPackages = setOf("app.nori.music")
+            excludedPackages = setOf("com.android.chrome", "org.mozilla.firefox"),
+            recentMediaPackages = listOf("app.nori.music", "org.mozilla.firefox")
         )
-        assertFalse(settings.isPackageAllowed("com.android.chrome"))
-        assertTrue(settings.isPackageAllowed("app.nori.music"))
-
-        val resolved = SourceResolver.resolveTarget(
-            config = WidgetConfig(sourceMode = SourceSelectionMode.AUTO),
-            activeSessions = mapOf(browser.packageName to browser, nori.packageName to nori),
-            cachedTracks = emptyMap(),
-            appLabelProvider = { it },
-            allowedPredicate = { settings.isPackageAllowed(it) }
-        )
-        assertEquals("app.nori.music", resolved.effectivePackageName)
-
         val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
         val roundTripped = json.decodeFromString<app.cadence.musicwidget.model.AppSettings>(json.encodeToString(settings))
         assertEquals(settings, roundTripped)
+        assertFalse(roundTripped.isPackageAllowed("com.android.chrome"))
+        assertTrue(roundTripped.isPackageAllowed("app.nori.music"))
     }
 }

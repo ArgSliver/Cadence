@@ -20,11 +20,11 @@ fun resolveSecret(envKey: String, propKey: String): String? =
 
 val resolvedVersionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() }
     ?: (project.findProperty("versionName") as String?)?.takeIf { it.isNotBlank() }
-    ?: "1.0.11"
+    ?: "1.0.12"
 
 val resolvedVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull()
     ?: (project.findProperty("versionCode") as String?)?.toIntOrNull()
-    ?: 10011
+    ?: 10012
 
 android {
     namespace = "app.cadence.musicwidget"

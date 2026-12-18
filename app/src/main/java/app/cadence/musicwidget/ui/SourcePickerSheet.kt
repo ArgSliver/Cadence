@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.cadence.musicwidget.media.InstalledPlayersScanner
-import app.cadence.musicwidget.model.AppFilterMode
 import app.cadence.musicwidget.model.InstalledAppInfo
 import app.cadence.musicwidget.model.SourceSelectionMode
 
@@ -66,9 +65,7 @@ fun SourcePickerContent(
     activePackages: Set<String>,
     cachedPackages: Set<String> = emptySet(),
     favoritePackages: Set<String>,
-    appFilterMode: AppFilterMode = AppFilterMode.EXCLUDE_SELECTED,
     excludedPackages: Set<String> = emptySet(),
-    includedPackages: Set<String> = emptySet(),
     onSelectAuto: () -> Unit,
     onSelectPackage: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -84,9 +81,7 @@ fun SourcePickerContent(
         activePackages,
         cachedPackages,
         favoritePackages,
-        appFilterMode,
         excludedPackages,
-        includedPackages,
         sessionTouchedPackages
     ) {
         InstalledPlayersScanner.scanInstalledApps(
@@ -94,13 +89,8 @@ fun SourcePickerContent(
             activePackages = activePackages,
             favoritePackages = favoritePackages,
             cachedPackages = cachedPackages,
-            extraTrackedPackages = excludedPackages + includedPackages + sessionTouchedPackages,
-            isAllowedPredicate = { pkg ->
-                when (appFilterMode) {
-                    AppFilterMode.EXCLUDE_SELECTED -> pkg !in excludedPackages
-                    AppFilterMode.INCLUDE_ONLY -> pkg in includedPackages
-                }
-            }
+            extraTrackedPackages = excludedPackages + sessionTouchedPackages,
+            isAllowedPredicate = { pkg -> pkg !in excludedPackages }
         )
     }
 

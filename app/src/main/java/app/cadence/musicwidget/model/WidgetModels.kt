@@ -147,41 +147,19 @@ data class WidgetConfig(
 )
 
 @Serializable
-enum class AppFilterMode(
-    val displayName: String,
-    val shortName: String,
-    val description: String
-) {
-    EXCLUDE_SELECTED(
-        "Blocklist (Exclude Specific Apps)",
-        "Exclude Mode",
-        "Allow all media apps except the ones you toggle off (great for hiding browsers, Reddit, YouTube, etc.)."
-    ),
-    INCLUDE_ONLY(
-        "Allowlist (Only Included Apps)",
-        "Include Only",
-        "Only display music players you explicitly toggle on (e.g., Nori, Spotify, Symfonium)."
-    )
-}
-
-@Serializable
 data class AppSettings(
     val globalConfig: WidgetConfig = WidgetConfig(),
     val widgetConfigs: Map<Int, WidgetConfig> = emptyMap(),
     val favoritePlayerPackages: List<String> = emptyList(),
-    val appFilterMode: AppFilterMode = AppFilterMode.EXCLUDE_SELECTED,
     val excludedPackages: Set<String> = emptySet(),
-    val includedPackages: Set<String> = emptySet(),
+    val recentMediaPackages: List<String> = emptyList(),
     val batteryMode: BatteryMode = BatteryMode.BALANCED,
     val keepScreenAwakeFullscreen: Boolean = false,
     val useSamplePreviewWhenIdle: Boolean = true
 ) {
     fun isPackageAllowed(packageName: String?): Boolean {
         if (packageName.isNullOrBlank()) return false
-        return when (appFilterMode) {
-            AppFilterMode.EXCLUDE_SELECTED -> packageName !in excludedPackages
-            AppFilterMode.INCLUDE_ONLY -> packageName in includedPackages
-        }
+        return packageName !in excludedPackages
     }
 }
 
