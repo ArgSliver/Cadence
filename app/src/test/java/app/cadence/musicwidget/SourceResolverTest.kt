@@ -306,13 +306,48 @@ class SourceResolverTest {
     @Test
     fun appSettingsExcludedAndRecentMediaPackagesRoundTripThroughJson() {
         val settings = app.cadence.musicwidget.model.AppSettings(
-            excludedPackages = setOf("com.android.chrome", "org.mozilla.firefox"),
+            excludedPackages = setOf("com.android.chrome"),
+            hiddenFromCyclePackages = setOf("org.mozilla.firefox"),
             recentMediaPackages = listOf("app.nori.music", "org.mozilla.firefox")
         )
         val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
         val roundTripped = json.decodeFromString<app.cadence.musicwidget.model.AppSettings>(json.encodeToString(settings))
         assertEquals(settings, roundTripped)
         assertFalse(roundTripped.isPackageAllowed("com.android.chrome"))
+        assertFalse(roundTripped.isPackageInSwitcher("com.android.chrome"))
+        assertTrue(roundTripped.isPackageAllowed("org.mozilla.firefox"))
+        assertFalse(roundTripped.isPackageInSwitcher("org.mozilla.firefox"))
         assertTrue(roundTripped.isPackageAllowed("app.nori.music"))
+        assertTrue(roundTripped.isPackageInSwitcher("app.nori.music"))
+    }
+
+    @Test
+    fun autoOnlyAppShowsOnCurrentlyPlayingAutoPageButNotInTopRightSwitcher() {
+        val browser = track("org.mozilla.firefox", "Firefox", "Podcast Stream", isPlaying = true, updatedMs = 9000L)
+        val nori = track("app.nori.music", "Nori", "Favorite Song", isPlaying = false, updatedMs = 2000L)
+
+        val settings = app.cadence.musicwidget.model.AppSettings(
+            hiddenFromCyclePackages = setOf("org.mozilla.firefox")
+        )
+
+        // Auto / Currently Playing still shows Firefox while playing
+        val autoResolved = SourceResolver.resolveTarget(
+            config = WidgetConfig(sourceMode = SourceSelectionMode.AUTO),
+            activeSessions = mapOf(browser.packageName to browser, nori.packageName to nori),
+            cachedTracks = emptyMap(),
+            appLabelProvider = { it },
+            allowedPredicate = { settings.isPackageAllowed(it) }
+        )
+        assertEquals("org.mozilla.firefox", autoResolved.effectivePackageName)
+        assertEquals("Podcast Stream", autoResolved.track?.title)
+
+        // Scrolling/cycling through top-right button skips Firefox completely
+        val cycle = SourceResolver.buildCycleCandidates(
+            activePackages = listOf("org.mozilla.firefox", "app.nori.music"),
+            favoritePackages = listOf("org.mozilla.firefox", "com.spotify.music"),
+            cachedPackages = listOf("org.mozilla.firefox"),
+            allowedPredicate = { settings.isPackageInSwitcher(it) }
+        )
+        assertEquals(listOf(null, "app.nori.music", "com.spotify.music"), cycle)
     }
 }

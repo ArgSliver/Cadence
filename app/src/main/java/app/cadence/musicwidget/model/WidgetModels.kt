@@ -152,14 +152,22 @@ data class AppSettings(
     val widgetConfigs: Map<Int, WidgetConfig> = emptyMap(),
     val favoritePlayerPackages: List<String> = emptyList(),
     val excludedPackages: Set<String> = emptySet(),
+    val hiddenFromCyclePackages: Set<String> = emptySet(),
     val recentMediaPackages: List<String> = emptyList(),
     val batteryMode: BatteryMode = BatteryMode.BALANCED,
     val keepScreenAwakeFullscreen: Boolean = false,
     val useSamplePreviewWhenIdle: Boolean = true
 ) {
+    /** True when the app is allowed on Auto / Currently Playing (not fully blacklisted). */
     fun isPackageAllowed(packageName: String?): Boolean {
         if (packageName.isNullOrBlank()) return false
         return packageName !in excludedPackages
+    }
+
+    /** True when the app is allowed to appear when cycling/scrolling the top-right source button. */
+    fun isPackageInSwitcher(packageName: String?): Boolean {
+        if (!isPackageAllowed(packageName)) return false
+        return packageName !in hiddenFromCyclePackages
     }
 }
 

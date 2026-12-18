@@ -78,7 +78,7 @@ class CadenceWidgetProvider : AppWidgetProvider() {
                     activePackages = mediaRepo.activeSessions.value.keys,
                     favoritePackages = currentSettings.favoritePlayerPackages,
                     cachedPackages = mediaRepo.cachedTracks.value.keys,
-                    allowedPredicate = { pkg -> currentSettings.isPackageAllowed(pkg) }
+                    allowedPredicate = { pkg -> currentSettings.isPackageInSwitcher(pkg) }
                 )
                 val (nextMode, nextPkg) = SourceResolver.nextSourceState(
                     currentMode = config.sourceMode,

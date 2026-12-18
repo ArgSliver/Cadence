@@ -139,15 +139,47 @@ class SettingsRepository private constructor(context: Context) {
         saveSettings(if (allowed) updated else unpinDisallowedWidgets(updated))
     }
 
+    fun setPackageHiddenFromCycle(packageName: String, hiddenFromCycle: Boolean) {
+        if (packageName.isBlank()) return
+        val current = _settings.value
+        val nextHidden = if (hiddenFromCycle) {
+            current.hiddenFromCyclePackages + packageName
+        } else {
+            current.hiddenFromCyclePackages - packageName
+        }
+        val mergedRecent = buildList {
+            add(packageName)
+            current.recentMediaPackages.forEach { if (it != packageName) add(it) }
+        }.take(24)
+        val updated = current.copy(
+            hiddenFromCyclePackages = nextHidden,
+            recentMediaPackages = mergedRecent
+        )
+        saveSettings(if (hiddenFromCycle) unpinDisallowedWidgets(updated) else updated)
+    }
+
     fun ensurePackageAllowed(packageName: String) {
-        if (!_settings.value.isPackageAllowed(packageName)) {
-            setPackageAllowed(packageName, true)
+        if (packageName.isBlank()) return
+        val current = _settings.value
+        val needsUnexclude = packageName in current.excludedPackages
+        val needsUnhide = packageName in current.hiddenFromCyclePackages
+        if (needsUnexclude || needsUnhide) {
+            saveSettings(
+                current.copy(
+                    excludedPackages = current.excludedPackages - packageName,
+                    hiddenFromCyclePackages = current.hiddenFromCyclePackages - packageName
+                )
+            )
         }
     }
 
     fun clearRecentMediaPackages(keepActivePackages: Set<String>) {
         val current = _settings.value
-        val kept = current.recentMediaPackages.filter { it in keepActivePackages || it in current.excludedPackages }
+        val kept = current.recentMediaPackages.filter {
+            it in keepActivePackages ||
+                it in current.excludedPackages ||
+                it in current.hiddenFromCyclePackages
+        }
         if (kept != current.recentMediaPackages) {
             saveSettings(current.copy(recentMediaPackages = kept))
         }
@@ -156,14 +188,14 @@ class SettingsRepository private constructor(context: Context) {
     private fun unpinDisallowedWidgets(settings: AppSettings): AppSettings {
         val fixedGlobal = if (
             settings.globalConfig.sourceMode == SourceSelectionMode.PINNED &&
-            !settings.isPackageAllowed(settings.globalConfig.pinnedPackageName)
+            !settings.isPackageInSwitcher(settings.globalConfig.pinnedPackageName)
         ) {
             settings.globalConfig.copy(sourceMode = SourceSelectionMode.AUTO, pinnedPackageName = null)
         } else {
             settings.globalConfig
         }
         val fixedWidgets = settings.widgetConfigs.mapValues { (_, cfg) ->
-            if (cfg.sourceMode == SourceSelectionMode.PINNED && !settings.isPackageAllowed(cfg.pinnedPackageName)) {
+            if (cfg.sourceMode == SourceSelectionMode.PINNED && !settings.isPackageInSwitcher(cfg.pinnedPackageName)) {
                 cfg.copy(sourceMode = SourceSelectionMode.AUTO, pinnedPackageName = null)
             } else {
                 cfg

@@ -80,22 +80,31 @@ fun AppsSettingsScreen(
     favoriteCount: Int,
     recentMediaPackages: List<String>,
     excludedPackages: Set<String>,
+    hiddenFromCyclePackages: Set<String>,
     onSelectBatteryMode: (BatteryMode) -> Unit,
     onToggleKeepScreenAwake: (Boolean) -> Unit,
     onOpenSourcePicker: () -> Unit,
     onToggleAppAllowed: (String, Boolean) -> Unit,
+    onToggleHiddenFromCycle: (String, Boolean) -> Unit,
     onClearRecentHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showTurnedOffDropdown by remember { mutableStateOf(false) }
 
-    // Build clean lists of Allowed (recently used / active) and Turned Off apps
-    val allowedApps = remember(activeSessions, cachedTracks, recentMediaPackages, excludedPackages) {
+    // Build clean lists of Allowed (recently used / active / Auto-only) and Turned Off (blacklisted) apps
+    val allowedApps = remember(
+        activeSessions,
+        cachedTracks,
+        recentMediaPackages,
+        excludedPackages,
+        hiddenFromCyclePackages
+    ) {
         val ordered = LinkedHashSet<String>()
         activeSessions.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { ordered.add(it.packageName) }
         cachedTracks.values.sortedByDescending { it.lastUpdatedWallMs }.forEach { ordered.add(it.packageName) }
         recentMediaPackages.forEach { ordered.add(it) }
+        hiddenFromCyclePackages.sorted().forEach { ordered.add(it) }
         ordered.filter { it !in excludedPackages }.map { pkg ->
             buildAppRowModel(context, pkg, activeSessions[pkg], cachedTracks[pkg], isAllowed = true)
         }
@@ -111,7 +120,9 @@ fun AppsSettingsScreen(
     }
 
     val canClearRecent = cachedTracks.isNotEmpty() ||
-        recentMediaPackages.any { it !in activeSessions && it !in excludedPackages }
+        recentMediaPackages.any {
+            it !in activeSessions && it !in excludedPackages && it !in hiddenFromCyclePackages
+        }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -251,7 +262,7 @@ fun AppsSettingsScreen(
                     }
 
                     Text(
-                        text = "Recently used media apps show up here. Toggle off any app (like a browser) to hide it from your widgets.",
+                        text = "Toggle an app off to fully blacklist it, or tap Auto only to show it while playing without cluttering the top-right switcher.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -260,9 +271,18 @@ fun AppsSettingsScreen(
 
                     if (allowedApps.isNotEmpty()) {
                         allowedApps.forEach { (appInfo, trackSubtitle) ->
+                            val isAutoOnly = appInfo.packageName in hiddenFromCyclePackages
                             SimpleAppFilterRow(
                                 app = appInfo,
-                                subtitleOverride = trackSubtitle,
+                                subtitleOverride = if (isAutoOnly) {
+                                    "Auto only · Hidden from top-right button"
+                                } else {
+                                    trackSubtitle
+                                },
+                                isAutoOnly = isAutoOnly,
+                                onToggleAutoOnly = { autoOnly ->
+                                    onToggleHiddenFromCycle(appInfo.packageName, autoOnly)
+                                },
                                 onToggleAllowed = { allowed -> onToggleAppAllowed(appInfo.packageName, allowed) }
                             )
                         }
@@ -279,7 +299,7 @@ fun AppsSettingsScreen(
                         )
                     }
 
-                    // Collapsible Dropdown for Turned-Off Apps
+                    // Collapsible Dropdown for Turned-Off (Blacklisted) Apps
                     if (turnedOffApps.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
@@ -319,7 +339,9 @@ fun AppsSettingsScreen(
                                 turnedOffApps.forEach { (appInfo, _) ->
                                     SimpleAppFilterRow(
                                         app = appInfo,
-                                        subtitleOverride = null,
+                                        subtitleOverride = "Blacklisted · Hidden everywhere",
+                                        isAutoOnly = false,
+                                        onToggleAutoOnly = null,
                                         onToggleAllowed = { allowed -> onToggleAppAllowed(appInfo.packageName, allowed) }
                                     )
                                 }
@@ -518,6 +540,8 @@ private fun buildAppRowModel(
 private fun SimpleAppFilterRow(
     app: InstalledAppInfo,
     subtitleOverride: String?,
+    isAutoOnly: Boolean,
+    onToggleAutoOnly: ((Boolean) -> Unit)?,
     onToggleAllowed: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -556,7 +580,7 @@ private fun SimpleAppFilterRow(
             }
         }
 
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
 
         Column(modifier = Modifier.weight(1f).alpha(rowAlpha)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -589,6 +613,36 @@ private fun SimpleAppFilterRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        if (app.isAllowed && onToggleAutoOnly != null) {
+            Spacer(Modifier.width(6.dp))
+            val pillShape = RoundedCornerShape(10.dp)
+            Box(
+                modifier = Modifier
+                    .clip(pillShape)
+                    .background(
+                        if (isAutoOnly) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (isAutoOnly) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                        shape = pillShape
+                    )
+                    .clickable { onToggleAutoOnly(!isAutoOnly) }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Auto only",
+                    fontSize = 10.5.sp,
+                    fontWeight = if (isAutoOnly) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isAutoOnly) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         Spacer(Modifier.width(8.dp))

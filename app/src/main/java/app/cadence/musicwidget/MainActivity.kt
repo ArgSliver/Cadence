@@ -417,6 +417,7 @@ private fun CadenceRootApp(
                         favoriteCount = settings.favoritePlayerPackages.size,
                         recentMediaPackages = settings.recentMediaPackages,
                         excludedPackages = settings.excludedPackages,
+                        hiddenFromCyclePackages = settings.hiddenFromCyclePackages,
                         onSelectBatteryMode = { mode -> settingsRepo.setBatteryMode(mode) },
                         onToggleKeepScreenAwake = { awake -> settingsRepo.setKeepScreenAwakeFullscreen(awake) },
                         onOpenSourcePicker = {
@@ -430,6 +431,10 @@ private fun CadenceRootApp(
                             } else {
                                 mediaRepo.refreshLiveArtIfAvailable(pkg)
                             }
+                            CadenceWidgetUpdater.updateAllWidgets(context)
+                        },
+                        onToggleHiddenFromCycle = { pkg, hiddenFromCycle ->
+                            settingsRepo.setPackageHiddenFromCycle(pkg, hiddenFromCycle)
                             CadenceWidgetUpdater.updateAllWidgets(context)
                         },
                         onClearRecentHistory = {
@@ -456,6 +461,7 @@ private fun CadenceRootApp(
                     cachedPackages = cachedTracks.keys,
                     favoritePackages = settings.favoritePlayerPackages.toSet(),
                     excludedPackages = settings.excludedPackages,
+                    hiddenFromCyclePackages = settings.hiddenFromCyclePackages,
                     onSelectAuto = {
                         settingsRepo.setWidgetSource(sourcePickerTargetWidgetId, SourceSelectionMode.AUTO, null)
                         CadenceWidgetUpdater.updateAllWidgets(context)

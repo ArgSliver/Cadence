@@ -66,6 +66,7 @@ fun SourcePickerContent(
     cachedPackages: Set<String> = emptySet(),
     favoritePackages: Set<String>,
     excludedPackages: Set<String> = emptySet(),
+    hiddenFromCyclePackages: Set<String> = emptySet(),
     onSelectAuto: () -> Unit,
     onSelectPackage: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -94,13 +95,21 @@ fun SourcePickerContent(
         )
     }
 
-    val filteredApps = remember(installedApps, searchQuery, showAllApps, sessionTouchedPackages) {
+    val filteredApps = remember(
+        installedApps,
+        searchQuery,
+        showAllApps,
+        sessionTouchedPackages,
+        hiddenFromCyclePackages
+    ) {
         val q = searchQuery.trim().lowercase()
         installedApps.filter { app ->
+            val isHiddenFromSwitcher = app.packageName in hiddenFromCyclePackages
             val matchesFilter = showAllApps || q.isNotBlank() ||
                 app.packageName in sessionTouchedPackages ||
-                !app.isAllowed ||
-                app.isActiveSession || app.isCachedRecent || app.isFavorite || app.isDetectedMusicPlayer
+                (!isHiddenFromSwitcher && app.isAllowed && (
+                    app.isActiveSession || app.isCachedRecent || app.isFavorite || app.isDetectedMusicPlayer
+                ))
             val matchesQuery = q.isBlank() ||
                 app.label.lowercase().contains(q) ||
                 app.packageName.lowercase().contains(q)

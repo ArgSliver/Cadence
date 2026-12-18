@@ -34,8 +34,8 @@ Cadence is a 100% offline, battery-optimized, open-source (MIT) Android music di
   - **Pinned Mode** locks any widget (or the full-screen deck) to a single client (e.g., *Nori only*) and displays that app's real launcher icon with an accent lock ring — even while other media apps play.
   - Configurable between **1-Tap Cycle** (`Auto → Active/Starred Apps`) and **Quick Picker**.
 - **Simple App Filter**:
-  - Recently used media apps appear automatically in **Sources → App Filter** with a simple ON/OFF switch so you can hide noisy apps (like web browsers or video apps) and clear their cached track immediately.
-  - Shows your allowed apps up top with a clean collapsible **Turned Off** dropdown underneath to keep the settings page compact, plus 1-tap **Clear Recent**.
+  - Recently used media apps appear automatically in **Sources → App Filter** — toggle an app **OFF** to fully blacklist it (immediately clearing its cached track and tucking it into the collapsible **Turned Off** dropdown), or tap **Auto only** so it still shows while playing in Auto mode without cluttering the top-right source switcher.
+  - Includes 1-tap **Clear Recent** in the card header to tidy up idle history anytime.
 - **Tap Widget to Open Active Player**: Tapping the widget opens whichever music app is currently open/playing (or your pinned player), while dedicated transport buttons control Play/Pause, Skip, and Seek directly from the home screen.
 - **Deep Customization, Responsive Auto-Scale & Offline Theming**:
   - 9 built-in themes: **Album Dynamic** (offline palette extraction from current cover art), **Material You**, **AMOLED Pitch**, **Nord Frost**, **Catppuccin Mocha**, **Gruvbox Retro**, **Tokyo Night**, **Paper Light**, and **Custom Palette**.
